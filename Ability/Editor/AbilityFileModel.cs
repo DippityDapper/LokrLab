@@ -37,9 +37,12 @@ namespace LokrAbilityLab.Editor
 		/// <summary>Absolute path this was loaded from / will be saved to.</summary>
 		internal string SourceFilePath;
 
+		/// <summary>Every locale's whole loc-key set for this ability, keyed by suffix (see <see cref="LokrLab.LabLocFiles.AllSuffixes"/>). Free-form -- SKILL_*/COMBAT_MODIFIER_* and anything else an imported ability's own file already had, not just Name/Description. Populated by <see cref="AbilityLocalization.Load"/>; written back by <see cref="AbilityLocalization.Save"/> at each real Save, not per keystroke.</summary>
+		internal Dictionary<string, Dictionary<string, string>> Localizations = new Dictionary<string, Dictionary<string, string>>();
+
 		internal bool IsPassive => BehaviorFlags != null && BehaviorFlags.Contains("PASSIVE");
 
-		/// <summary>Deep copy for Duplicate. SourceFilePath is left empty so save writes a new file.</summary>
+		/// <summary>Deep copy for Duplicate. SourceFilePath is left empty so save writes a new file. Localizations are not copied -- a duplicated ability gets its own fresh English loc (<c>AbilityTemplates.WriteEnglishLoc</c>), not the source ability's translations under a new id's keys.</summary>
 		internal AbilityFileModel Clone(string newId)
 		{
 			return new AbilityFileModel

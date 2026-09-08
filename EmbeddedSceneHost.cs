@@ -5,6 +5,8 @@ using Ironhide.AssetBundles;
 using Ironhide.Battlechest.Client.View;
 using Ironhide.Legends.Controller.Game;
 using Ironhide.Legends.Utils;
+using Ironhide.Legends.View.Map;
+using LokrLab.Adventure;
 using LokrLabApi;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -134,6 +136,11 @@ namespace LokrLab
 		/// so two fight scenes cannot share CameraBase / hex-grid singletons. Camera restore and
 		/// FadeScreen Overlay revert run before the hole reference is cleared: unload would
 		/// otherwise leave Camera.main as the zoomed hole camera for the next ShowFadeOut.
+		/// Unconditionally re-enables the lab's own EventSystem (2026-08-19): <see cref="FitScene"/>
+		/// disables it instead of the fight scene's own EventSystem for an <see cref="AdventurePlay"/>
+		/// fight embed, and the unloaded scene takes its own EventSystem down with it either way --
+		/// without this call, the lab's own dock chrome would stop responding to clicks the moment
+		/// any such embed ends.
 		/// </remarks>
 		internal static void Stop()
 		{
@@ -151,6 +158,7 @@ namespace LokrLab
 			ClearFightSingletons();
 			EmbeddedSceneHudFitter.RestorePersistentCanvases();
 			RestoreLabMainCamera();
+			EnableLabEventSystem();
 			request = null;
 			expectedSceneName = null;
 			gameplayCamera = null;
@@ -388,9 +396,15 @@ namespace LokrLab
 						first = camera;
 					}
 
+					if (camera.GetComponent<NewMapCamera>() != null)
+					{
+						return camera;
+					}
+
 					string name = camera.gameObject.name;
 					if (name != null && (name.IndexOf("WorldCamera", StringComparison.OrdinalIgnoreCase) >= 0
-						|| name.Equals("Main Camera", StringComparison.OrdinalIgnoreCase)))
+						|| name.Equals("Main Camera", StringComparison.OrdinalIgnoreCase)
+						|| name.IndexOf("MapCamera", StringComparison.OrdinalIgnoreCase) >= 0))
 					{
 						named = camera;
 					}
@@ -461,13 +475,19 @@ namespace LokrLab
 				return;
 			}
 
+			bool keepSceneEventSystem = AdventurePlay.IsActive
+				&& scene.name.IndexOf("fight", StringComparison.OrdinalIgnoreCase) >= 0;
+
 			GameObject[] roots = scene.GetRootGameObjects();
 			for (int i = 0; i < roots.Length; i++)
 			{
-				EventSystem[] systems = roots[i].GetComponentsInChildren<EventSystem>(true);
-				for (int j = 0; j < systems.Length; j++)
+				if (!keepSceneEventSystem)
 				{
-					systems[j].enabled = false;
+					EventSystem[] systems = roots[i].GetComponentsInChildren<EventSystem>(true);
+					for (int j = 0; j < systems.Length; j++)
+					{
+						systems[j].enabled = false;
+					}
 				}
 
 				Camera[] cameras = roots[i].GetComponentsInChildren<Camera>(true);
@@ -489,7 +509,14 @@ namespace LokrLab
 				}
 			}
 
-			EnableLabEventSystem();
+			if (keepSceneEventSystem)
+			{
+				DisableLabEventSystem();
+			}
+			else
+			{
+				EnableLabEventSystem();
+			}
 		}
 
 		/// <summary>Stops fight Update/LateUpdate and kills camera tweens before unload.</summary>
@@ -665,6 +692,15 @@ namespace LokrLab
 		}
 
 		/// <summary>Fight EventSystems are disabled so they cannot steal <see cref="EventSystem.current"/> from the lab.</summary>
+		/// <remarks>
+		/// Correct for Sandbox/Setup/Character Lab -- those never route hex or fight-UI interaction
+		/// through Unity's EventSystem at all (<c>EncounterEdit.TickPointer</c> hand-polls
+		/// <c>Input.mousePosition</c> directly), so which EventSystem is "current" never mattered
+		/// there. Wrong for <see cref="AdventurePlay"/>'s own fight scene, which runs a real, live
+		/// vanilla combat that DOES depend on <c>EventSystem.current</c> for its own click/raycast
+		/// handling -- see <see cref="FitScene"/>'s <c>keepSceneEventSystem</c> branch, which calls
+		/// <see cref="DisableLabEventSystem"/> instead for that one case.
+		/// </remarks>
 		private static void EnableLabEventSystem()
 		{
 			GameObject labEs = GameObject.Find("LabEventSystem");
@@ -680,7 +716,42 @@ namespace LokrLab
 			}
 		}
 
-		/// <summary>Nulls fight MonoSingletons so the next load does not SetBoard / pan through a disabled leftover.</summary>
+		/// <summary>
+		/// Disables the lab's own EventSystem so it cannot compete with the fight scene's, which
+		/// <see cref="FitScene"/> leaves untouched for <see cref="AdventurePlay"/>'s fight embed.
+		/// </summary>
+		/// <remarks>
+		/// Confirmed 2026-08-19 in-game: without this split, a Lab-Encounter-substituted Adventure
+		/// Play fight left <c>EventSystem.current</c> as <c>"LabEventSystem"</c> (per
+		/// <see cref="EnableLabEventSystem"/> always running for every embed, fight scenes included)
+		/// while every hex/fight-UI click and camera pan/zoom silently did nothing -- keyboard input
+		/// (ability hotkeys) still worked since that never goes through EventSystem at all. Two
+		/// active EventSystems at once is worse, not better (undefined which one Unity treats as
+		/// current), so this must run whenever <see cref="FitScene"/> keeps the fight scene's own
+		/// EventSystem enabled instead of promoting this one.
+		///
+		/// This is the whole reason Adventure Play's own hex clicks work at all with no equivalent
+		/// of Sandbox's <c>LokrCharacterLab.Patches.EmbeddedFightHexInputPatch</c>: once the fight
+		/// scene's own EventSystem is left running (this split), vanilla's own unpatched
+		/// <c>UnitController.OnFingerTap</c> already works, since Adventure Play's camera is not
+		/// cropped into a small hole the way Sandbox's is. See
+		/// `docs/roadmaps/not-started/shared-encounter-runtime-api.md`, "Correctly context-specific"
+		/// section.
+		/// </remarks>
+		private static void DisableLabEventSystem()
+		{
+			GameObject labEs = GameObject.Find("LabEventSystem");
+			if (labEs != null)
+			{
+				EventSystem system = labEs.GetComponent<EventSystem>();
+				if (system != null)
+				{
+					system.enabled = false;
+				}
+			}
+		}
+
+		/// <summary>Nulls fight and map MonoSingletons so the next load does not bind a leftover.</summary>
 		private static void ClearFightSingletons()
 		{
 			ClearSingleton<HexBoardViewComponent>();
@@ -688,6 +759,7 @@ namespace LokrLab
 			ClearSingleton<LevelManager>();
 			ClearSingleton<StageControllerComponent>();
 			ClearSingleton<PowerBarsVisibility>();
+			ClearSingleton<NewMapManagerComponent>();
 		}
 
 		/// <summary>Drops a fight singleton so the next additive load binds the new instance.</summary>

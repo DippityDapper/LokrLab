@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using LokrLab.Encounter;
 using LokrLabApi;
 using SimpleUI;
 using UnityEngine;
@@ -7,6 +9,11 @@ using UnityEngine.EventSystems;
 namespace LokrLab.Shell
 {
 	/// <summary>Shell Node Tree: concatenates the open project type's contributors into one UiTree and writes EditorSelection.</summary>
+	/// <remarks>
+	/// Opens with each contributor root expanded and every nested folder collapsed (Character,
+	/// Ability, Encounter). Rebuilds restore the user's expand state by node id; selecting a nested
+	/// row expands its ancestors so the pick is visible.
+	/// </remarks>
 	internal static class NodeTreePanel
 	{
 		private static UiTree tree;
@@ -25,7 +32,15 @@ namespace LokrLab.Shell
 			tree.OnSelectionChanged(OnTreeSelectionChanged);
 			tree.OnRowRightClick(OnRowRightClick);
 			tree.OnRowActivated(OnRowActivated);
-			tree.OnReordered((_, __, ___) => Refresh());
+			tree.OnReordered((item, parent, _) =>
+			{
+				if (EncounterNodes.TryPersistReparent(item, parent))
+				{
+					EncounterEdit.RefreshVariantFilter();
+				}
+
+				Refresh();
+			});
 			column.Add(tree.Grow());
 
 			menu = UiContextMenu.Create(canvas, theme);
@@ -38,6 +53,11 @@ namespace LokrLab.Shell
 			if (tree == null || string.IsNullOrEmpty(id) || tree.FindById(id) == null)
 			{
 				return false;
+			}
+
+			if (ExpandAncestorsOf(id))
+			{
+				tree.Refresh();
 			}
 
 			if (tree.SelectedItems.Count == 1 && tree.SelectedItems[0].Id == id)
@@ -98,13 +118,19 @@ namespace LokrLab.Shell
 				selectedIds.Add(item.Id);
 			}
 
+			Dictionary<string, bool> expanded = CaptureExpanded();
 			lastRoots = CollectRoots();
 			emptyLabel.Visible(lastRoots.Count == 0);
-			tree.SetRoots(ToTreeItems(lastRoots));
+			tree.SetRoots(ToTreeItems(lastRoots, expanded));
 
 			InspectorDock.Invalidate();
 			if (selectedIds.Count > 0 && tree.FindById(selectedIds[0]) != null)
 			{
+				if (ExpandAncestorsOf(selectedIds[0]))
+				{
+					tree.Refresh();
+				}
+
 				tree.Select(selectedIds[0]);
 			}
 			else
@@ -148,33 +174,115 @@ namespace LokrLab.Shell
 			return roots;
 		}
 
-		private static List<UiTreeItem> ToTreeItems(List<LabNode> nodes)
+		private static List<UiTreeItem> ToTreeItems(List<LabNode> nodes, Dictionary<string, bool> expanded)
 		{
 			List<UiTreeItem> items = new List<UiTreeItem>(nodes.Count);
 			foreach (LabNode node in nodes)
 			{
-				items.Add(ToTreeItem(node));
+				items.Add(ToTreeItem(node, isRoot: true, expanded));
 			}
 
 			return items;
 		}
 
-		private static UiTreeItem ToTreeItem(LabNode node)
+		private static UiTreeItem ToTreeItem(LabNode node, bool isRoot, Dictionary<string, bool> expanded)
 		{
+			bool open = isRoot;
+			if (expanded != null && !string.IsNullOrEmpty(node.Id) && expanded.TryGetValue(node.Id, out bool remembered))
+			{
+				open = remembered;
+			}
+
 			UiTreeItem item = new UiTreeItem
 			{
 				Id = node.Id,
 				Label = node.DisplayName,
 				IconKey = node.IconKey,
 				UserData = node,
-				Expanded = true
+				Expanded = open
 			};
 			foreach (LabNode child in node.Children)
 			{
-				item.Children.Add(ToTreeItem(child));
+				item.Children.Add(ToTreeItem(child, isRoot: false, expanded));
 			}
 
 			return item;
+		}
+
+		private static Dictionary<string, bool> CaptureExpanded()
+		{
+			Dictionary<string, bool> expanded = new Dictionary<string, bool>(StringComparer.Ordinal);
+			CaptureExpanded(lastRoots, expanded);
+			return expanded;
+		}
+
+		private static void CaptureExpanded(IReadOnlyList<LabNode> nodes, Dictionary<string, bool> into)
+		{
+			if (nodes == null || tree == null)
+			{
+				return;
+			}
+
+			for (int i = 0; i < nodes.Count; i++)
+			{
+				LabNode node = nodes[i];
+				if (node == null || string.IsNullOrEmpty(node.Id))
+				{
+					continue;
+				}
+
+				UiTreeItem item = tree.FindById(node.Id);
+				if (item != null)
+				{
+					into[node.Id] = item.Expanded;
+				}
+
+				CaptureExpanded(node.Children, into);
+			}
+		}
+
+		/// <summary>Expands every ancestor of this id so the row is visible. Does not expand the id itself.</summary>
+		private static bool ExpandAncestorsOf(string id)
+		{
+			bool changed = false;
+			ContainsAndExpand(lastRoots, id, ref changed);
+			return changed;
+		}
+
+		private static bool ContainsAndExpand(IReadOnlyList<LabNode> nodes, string id, ref bool changed)
+		{
+			if (nodes == null)
+			{
+				return false;
+			}
+
+			for (int i = 0; i < nodes.Count; i++)
+			{
+				LabNode node = nodes[i];
+				if (node == null)
+				{
+					continue;
+				}
+
+				if (string.Equals(node.Id, id, StringComparison.Ordinal))
+				{
+					return true;
+				}
+
+				if (ContainsAndExpand(node.Children, id, ref changed))
+				{
+					UiTreeItem item = tree.FindById(node.Id);
+					if (item != null && !item.Expanded)
+					{
+						item.Expanded = true;
+						changed = true;
+					}
+
+					return true;
+				}
+			}
+
+			return false;
 		}
 
 		private static void OnTreeSelectionChanged(IReadOnlyList<UiTreeItem> items)
@@ -256,7 +364,7 @@ namespace LokrLab.Shell
 			Refresh();
 			if (created != null)
 			{
-				tree.Select(created.Id);
+				SelectById(created.Id);
 			}
 		}
 	}

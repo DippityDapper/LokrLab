@@ -7,7 +7,27 @@ when the hovered field's current value starts with `%` or `#`.
 
 ## envelope.LocalizationId
 Localization Id
-SKILL_* key stem. Blank uses the ability folder id.
+SKILL_* key stem. Blank uses the ability folder id. Changing this re-points Name/Description/Data/Epic/Extra at the new stem's own keys.
+
+## envelope.Name
+Name
+SKILL_&lt;stem&gt;_NAME -- tooltip title and hero-room trait label. The locale chip in the field's bottom-right corner swaps this box to any other language's own translation (empty if none authored yet).
+
+## envelope.Description
+Description
+SKILL_&lt;stem&gt;_DESCRIPTION -- tooltip body. Same locale chip as Name.
+
+## envelope.DescriptionData
+Description Data
+SKILL_&lt;stem&gt;_DESCRIPTION_DATA -- optional stat-line template appended under the description. Supports `{var}`/`{icon#name}` tokens (see Special slot values). Same locale chip as Name.
+
+## envelope.DescriptionEpic
+Description Epic
+SKILL_&lt;stem&gt;_DESCRIPTION_EPIC -- optional epic-rank extra text. Same locale chip as Name.
+
+## envelope.DescriptionExtra
+Description Extra
+SKILL_&lt;stem&gt;_DESCRIPTION_EXTRA -- optional footnote. Same locale chip as Name.
 
 ## envelope.TeamFilter
 Team Filter
@@ -168,6 +188,14 @@ Nested modifier id is global. Passive 1 auto-applies in UnitAdded().
 ## modifier.Id
 Modifier Id
 Global modifier registry key. Collides across abilities.
+
+## modifier.Title
+Buff Title
+COMBAT_MODIFIER_&lt;id&gt;_TITLE -- combat buff-icon tooltip name. Keyed off this card's own Id; blank Id means nothing to key the loc line off of yet. Locale chip swaps languages the same way Name does.
+
+## modifier.Description
+Buff Description
+COMBAT_MODIFIER_&lt;id&gt;_DESCRIPTION -- combat buff-icon tooltip body. Same locale chip as Buff Title.
 
 ## modifier.Passive
 Passive

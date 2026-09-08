@@ -48,6 +48,7 @@ namespace LokrLab.Shell
 			Transform canvas = LokrLab.Lab.Canvas;
 			if (canvas == null)
 			{
+				LokrLabPlugin.Log.LogWarning("Project picker: Lab canvas is missing, cannot show.");
 				return false;
 			}
 

@@ -579,10 +579,8 @@ namespace LokrLab.Editor.General
 					continue;
 				}
 
-				string fileName = string.Equals(locale.Key, "en_US", StringComparison.OrdinalIgnoreCase)
-					? "localization_en_US.txt"
-					: "localization_" + locale.Key + ".txt";
-				File.WriteAllText(Path.Combine(destFolder, fileName), body.ToString());
+				Directory.CreateDirectory(LabLocFiles.FolderFor(destFolder));
+				File.WriteAllText(LabLocFiles.FilePath(destFolder, locale.Key), body.ToString());
 			}
 		}
 
@@ -597,9 +595,9 @@ namespace LokrLab.Editor.General
 				}
 			}
 
-			for (int i = 0; i < LocaleCodes.AllNonEnglish.Count; i++)
+			for (int i = 0; i < LabLocFiles.NonEnglishSuffixes.Count; i++)
 			{
-				string suffix = LocaleCodes.AllNonEnglish[i];
+				string suffix = LabLocFiles.NonEnglishSuffixes[i];
 				if (!loc.TryGetValue(suffix, out Dictionary<string, string> map))
 				{
 					continue;

@@ -10,29 +10,46 @@ using UnityEngine;
 
 namespace LokrLab.Encounter
 {
-	/// <summary>Persistent Combatants-folder inspector: Character/Unit catalogue, Stand preview, Add.</summary>
+	/// <summary>Persistent Combatants inspector: variant rules when a named variant is selected, then Character/Unit catalogue, Stand preview, Add.</summary>
 	internal static class EncounterCombatantsCatalogue
 	{
 		private static UiStack root;
+		private static UiStack variantRules;
+		private static UiStack variantRulesList;
+		private static UiLabel variantTitle;
+		private static UiLabel variantIdLabel;
+		private static UiTextField variantNameField;
 		private static UiLabel countLabel;
 		private static UiLabel hintLabel;
 		private static UiButton characterButton;
 		private static UiButton unitButton;
 		private static UiDropdown sideField;
+		private static UiStack previewBox;
 		private static Transform previewHole;
 		private static UiCatalogue catalogue;
 		private static UiLabel errorLabel;
 		private static EncounterSession session;
+		private static EncounterVariantModel currentVariant;
+		private static string pendingVariantId = string.Empty;
 		private static string source = EncounterFileModel.SourceCharacter;
 		private static string side = EncounterFileModel.GoodSide;
 		private static readonly Dictionary<string, ProjectReference> charactersById =
 			new Dictionary<string, ProjectReference>();
 		private static int thumbGeneration;
 
-		/// <summary>True when the Combatants folder is the primary selection.</summary>
+		/// <summary>True when Variants, Ungrouped, or a named variant should show this catalogue.</summary>
+		/// <remarks>
+		/// Persistent hosts win over <c>RegisterInspectorDrawer</c>. Named variants keep this
+		/// catalogue and show spawn-rule fields above it, so Add still assigns to the selected
+		/// variant. <see cref="EncounterNodes.DrawVariant"/> is the fallback if this host is missing.
+		/// </remarks>
 		internal static bool Matches(IReadOnlyList<LabNode> nodes)
 		{
-			return PrimaryKind(nodes) == EncounterNodes.CombatantsKind;
+			string kind = PrimaryKind(nodes);
+			return kind == EncounterNodes.CombatantsKind
+				|| kind == EncounterNodes.VariantsKind
+				|| kind == EncounterNodes.VariantKind
+				|| kind == EncounterNodes.UngroupedKind;
 		}
 
 		/// <summary>Builds the form once into the non-scroll persistent host.</summary>
@@ -44,9 +61,11 @@ namespace LokrLab.Encounter
 			}
 
 			ResetSession();
+			EncounterRulesEditor.ResetSession();
 			UiTheme theme = UiTheme.Default;
 			root = UiStack.Vertical(parent, theme, spacing: 6f, padding: 0f, scrollable: false);
 			root.Grow();
+			BuildVariantRules(root, theme);
 			root.Add(UiLabel.Create(root.ContentTransform, "Combatants", theme, theme.TitleFontSize)
 				.FixedHeight(26f));
 			countLabel = UiLabel.Create(root.ContentTransform, string.Empty, theme, 11, TextAnchor.UpperLeft);
@@ -76,7 +95,7 @@ namespace LokrLab.Encounter
 				theme, 11, TextAnchor.UpperLeft);
 			root.Add(hintLabel.FixedHeight(48f));
 
-			UiStack previewBox = UiStack.Vertical(root.ContentTransform, theme, spacing: 0f, padding: 0f);
+			previewBox = UiStack.Vertical(root.ContentTransform, theme, spacing: 0f, padding: 0f);
 			previewHole = previewBox.ContentTransform;
 			root.Add(previewBox.FixedHeight(180f));
 			EncounterCataloguePreview.Attach(previewHole);
@@ -102,6 +121,7 @@ namespace LokrLab.Encounter
 		internal static void Show(IReadOnlyList<LabNode> nodes)
 		{
 			session = CurrentEncounter(nodes);
+			pendingVariantId = EncounterNodes.AssignmentVariantId(nodes);
 			if (root == null || root.GameObject == null)
 			{
 				return;
@@ -109,11 +129,18 @@ namespace LokrLab.Encounter
 
 			root.Visible(true);
 			errorLabel.SetText(string.Empty);
+			SyncVariantRules(nodes);
 			RefreshCount();
 			RefreshSourceButtons();
 			SyncSideField();
-			EncounterCataloguePreview.Attach(previewHole);
 			RebuildItems();
+			if (currentVariant != null)
+			{
+				EncounterCataloguePreview.Hide();
+				return;
+			}
+
+			EncounterCataloguePreview.Attach(previewHole);
 			PreviewSelected();
 		}
 
@@ -132,16 +159,25 @@ namespace LokrLab.Encounter
 		internal static void ResetSession()
 		{
 			root = null;
+			variantRules = null;
+			variantRulesList = null;
+			variantTitle = null;
+			variantIdLabel = null;
+			variantNameField = null;
 			countLabel = null;
 			hintLabel = null;
 			characterButton = null;
 			unitButton = null;
 			sideField = null;
+			previewBox = null;
 			previewHole = null;
 			catalogue = null;
 			errorLabel = null;
 			session = null;
+			currentVariant = null;
+			pendingVariantId = string.Empty;
 			charactersById.Clear();
+			EncounterRulesEditor.ResetSession();
 		}
 
 		private static void SetSource(string next)
@@ -319,6 +355,11 @@ namespace LokrLab.Encounter
 				return;
 			}
 
+			if (!string.IsNullOrEmpty(pendingVariantId))
+			{
+				added.VariantId = pendingVariantId;
+			}
+
 			EncounterNodes.AfterCombatantsChanged(session, added.Id);
 		}
 
@@ -355,6 +396,121 @@ namespace LokrLab.Encounter
 			{
 				sideField.SetValueSilently(side == EncounterFileModel.BadSide ? 1 : 0);
 			}
+		}
+
+		private static void BuildVariantRules(UiStack parent, UiTheme theme)
+		{
+			variantRules = UiStack.Vertical(parent.ContentTransform, theme, spacing: 6f, padding: 0f);
+			parent.Add(variantRules);
+			variantRules.Visible(false);
+			variantTitle = UiLabel.Create(variantRules.ContentTransform, "Variant", theme, theme.TitleFontSize);
+			variantRules.Add(variantTitle.FixedHeight(26f));
+			UiStack idRow = UiStack.Horizontal(variantRules.ContentTransform, theme, spacing: 6f, padding: 0f);
+			variantRules.Add(idRow.FixedHeight(28f));
+			variantIdLabel = UiLabel.Create(idRow.ContentTransform, "Id: -", theme, 13);
+			idRow.Add(variantIdLabel.Grow());
+			idRow.Add(LokrLab.LabClipboard.CreateCopyButton(idRow.ContentTransform,
+				() => currentVariant != null ? currentVariant.Id : null, theme));
+			variantNameField = AddLabeledField(variantRules, "Name", "encounter.variant.Name", theme);
+			variantNameField.OnEndEdit(value =>
+			{
+				if (currentVariant == null)
+				{
+					return;
+				}
+
+				string next = (value ?? string.Empty).Trim();
+				if (next == currentVariant.Name)
+				{
+					return;
+				}
+
+				currentVariant.Name = next;
+				EncounterNodes.AfterVariantsChanged(session, currentVariant.Id);
+			});
+			variantRulesList = UiStack.Vertical(variantRules.ContentTransform, theme, spacing: 6f, padding: 0f);
+			variantRules.Add(variantRulesList);
+			variantRules.Add(UiButton.Create(variantRules.ContentTransform, "Remove Variant", () =>
+			{
+				if (currentVariant == null)
+				{
+					return;
+				}
+
+				EncounterNodes.RemoveVariant(session, currentVariant.Id);
+			}, theme, primary: false).FixedHeight(28f));
+		}
+
+		private static void SyncVariantRules(IReadOnlyList<LabNode> nodes)
+		{
+			LabNode primary = Primary(nodes);
+			EncounterVariantModel variant = primary != null && primary.Kind == EncounterNodes.VariantKind
+				? primary.Payload as EncounterVariantModel
+				: null;
+			currentVariant = variant;
+			if (variantRules != null)
+			{
+				variantRules.Visible(variant != null);
+			}
+
+			if (previewBox != null)
+			{
+				previewBox.Visible(variant == null);
+			}
+
+			if (hintLabel != null)
+			{
+				hintLabel.SetText(variant != null
+					? "Add or drag a card onto the board to assign it to this variant."
+					: "Select a card for Stand preview. Drag onto the board to place, or Add / double-click to append.");
+			}
+
+			if (variant == null)
+			{
+				if (variantRulesList != null)
+				{
+					variantRulesList.Clear();
+				}
+
+				return;
+			}
+
+			if (variant.Rules == null)
+			{
+				variant.Rules = new List<EncounterSpawnRule>();
+			}
+
+			string title = string.IsNullOrEmpty(variant.Name) ? variant.Id : variant.Name;
+			if (variantTitle != null)
+			{
+				variantTitle.SetText(string.IsNullOrEmpty(title) ? "Variant" : title);
+			}
+
+			if (variantIdLabel != null)
+			{
+				variantIdLabel.SetText("Id: " + (string.IsNullOrEmpty(variant.Id) ? "-" : variant.Id));
+			}
+
+			if (variantNameField != null)
+			{
+				variantNameField.SetText(variant.Name ?? string.Empty);
+			}
+
+			EncounterRulesEditor.Rebuild(variantRulesList, variant.Rules, () =>
+			{
+				EncounterNodes.AfterVariantsChanged(session, variant.Id);
+			});
+		}
+
+		private static UiTextField AddLabeledField(UiStack parent, string label, string hoverKey, UiTheme theme)
+		{
+			UiStack row = UiStack.Horizontal(parent.ContentTransform, theme, spacing: 8f, padding: 0f);
+			parent.Add(row.FixedHeight(28f));
+			row.Add(UiLabel.Create(row.ContentTransform, label, theme, 13).FixedWidth(92f));
+			UiTextField field = UiTextField.Create(row.ContentTransform, string.Empty, theme);
+			row.Add(field.Grow());
+			LabHoverInfo.Bind(field.GameObject, hoverKey);
+			return field;
 		}
 
 		private static EncounterSession CurrentEncounter(IReadOnlyList<LabNode> nodes)

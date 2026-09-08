@@ -96,6 +96,7 @@ namespace LokrAbilityLab.Editor
 			}
 
 			current = model;
+			current.Localizations = AbilityLocalization.Load(Path.GetDirectoryName(filePath));
 			idLabel.SetText(current.Id);
 			AbilityEditorForm.Bind(current);
 			statusLabel.SetText(AbilityValidation.FormatStatus(string.Empty, AbilityValidation.CollectWarnings(current)));
@@ -107,6 +108,7 @@ namespace LokrAbilityLab.Editor
 		{
 			if (current == null)
 			{
+				LabAliasesDraft.FlushAll();
 				LabSaveUx.ClearDirty();
 				return true;
 			}
@@ -137,6 +139,9 @@ namespace LokrAbilityLab.Editor
 
 				return false;
 			}
+
+			AbilityLocalization.Save(Path.GetDirectoryName(savePath), current.Localizations);
+			LabAliasesDraft.FlushAll();
 
 			string warnings = AbilityValidation.CollectWarnings(current);
 			if (!MonoSingleton<LevelManager>.IsInstanceValid)

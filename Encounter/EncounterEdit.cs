@@ -15,10 +15,13 @@ using UnityEngine.EventSystems;
 
 namespace LokrLab.Encounter
 {
-	/// <summary>Setup board tool. Place writes combatant hexes or prop snap/free positions; Draw Hex paints walkability; Paint Terrain stamps floor tiles; Camera draws Play bounds.</summary>
+	/// <summary>Setup board tool. Select picks a combatant or prop; Place writes its hex or free position; Draw Hex paints walkability; Paint Terrain stamps floor tiles; Camera draws Play bounds.</summary>
 	internal enum EncounterEditTool
 	{
-		/// <summary>Click-to-place a selected combatant or snap prop; free-move props follow the cursor.</summary>
+		/// <summary>Click a combatant or prop to select it. Does not move anything.</summary>
+		Select,
+
+		/// <summary>Click-to-place the selected combatant or snap prop; free-move props follow the cursor. Does not change selection.</summary>
 		Place,
 
 		/// <summary>Left-drag paints walkable hexes; right-drag blocks. Off-board left-drag grows the live rect.</summary>
@@ -56,7 +59,7 @@ namespace LokrLab.Encounter
 		/// <summary>True while Encounter Setup owns the next or current embed spawn.</summary>
 		internal static bool IsArmed { get; private set; }
 
-		/// <summary>Current Setup board tool. Default Place.</summary>
+		/// <summary>Current Setup board tool. Default Select.</summary>
 		internal static EncounterEditTool Tool { get; set; }
 
 		/// <summary>Trigger id chosen from the Node Tree for the Trigger tool. Empty means none selected.</summary>
@@ -65,11 +68,17 @@ namespace LokrLab.Encounter
 		/// <summary>When false, walk and occupied-hex overlays hide. The hover hex ghost stays.</summary>
 		internal static bool GridVisible { get; set; } = true;
 
+		/// <summary>Named variant filtering the Setup board, or empty for unfiltered.</summary>
+		internal static string SelectedVariantId { get; set; } = string.Empty;
+
 		/// <summary>Arena prefab name used when the host enqueues the ephemeral quest.</summary>
 		internal static string Template { get; private set; }
 
 		/// <summary>In-memory payload spawned as a preview before <c>StartFight</c>.</summary>
 		internal static EncounterFileModel File { get; private set; }
+
+		/// <summary>Encounter project folder used to resolve Lab music WAVs. Empty when unknown.</summary>
+		internal static string FolderPath { get; private set; } = string.Empty;
 
 		/// <summary>Marks the next embed as an Encounter Setup preview. Disarms the live Encounter fight.</summary>
 		internal static void Arm(EncounterFileModel file)
@@ -79,6 +88,11 @@ namespace LokrLab.Encounter
 			Template = file != null && !string.IsNullOrEmpty(file.Template)
 				? file.Template
 				: EncounterFileModel.DefaultTemplate;
+			EncounterSession session = LokrLabApi.LokrLabApi.CurrentSession as EncounterSession;
+			SelectedVariantId = session != null ? session.SelectedVariantId ?? string.Empty : string.Empty;
+			FolderPath = session != null && !string.IsNullOrEmpty(session.FolderPath)
+				? session.FolderPath
+				: string.Empty;
 			IsArmed = true;
 		}
 
@@ -88,12 +102,18 @@ namespace LokrLab.Encounter
 			IsArmed = false;
 			File = null;
 			Template = null;
+			SelectedVariantId = string.Empty;
+			FolderPath = string.Empty;
 			previewById = null;
 			ClearPointerState();
 			ClearSpawnMarkers();
 			EncounterTiles.Clear();
 			EncounterProps.Clear();
 			EncounterCameraGizmo.Dispose();
+			EncounterCinematicPathGizmo.Dispose();
+			EncounterCinematicStepEditor.CancelPick();
+			EncounterMusic.Reset();
+			EncounterCinematic.Reset();
 		}
 
 		/// <summary>Stores spawned preview units so a later tap can move or select them.</summary>
@@ -106,6 +126,77 @@ namespace LokrLab.Encounter
 			}
 
 			previewById = new Dictionary<string, Unit>(spawnedById, StringComparer.Ordinal);
+		}
+
+		/// <summary>
+		/// Shows or hides Setup preview combatants and decorations for the current variant
+		/// selection without unloading the embed.
+		/// </summary>
+		/// <remarks>
+		/// A full Restart board tears down <c>StartEmbeddedFight</c>, which flashes the
+		/// loading overlay and lets vanilla <c>SetBoard</c> wipe walk overlays until hover.
+		/// Variant clicks are a filter, not a template change.
+		/// </remarks>
+		internal static void RefreshVariantFilter()
+		{
+			if (!IsArmed || File == null)
+			{
+				return;
+			}
+
+			Stage stage = Stage.instance;
+			if (stage == null || stage.board == null)
+			{
+				return;
+			}
+
+			EncounterSpawnEval eval = EncounterSpawnContext.Setup(SelectedVariantId);
+			HashSet<string> allowedCombatants = EncounterVariantRules.ResolveCombatantIds(File, eval);
+			if (previewById != null)
+			{
+				List<string> hide = new List<string>();
+				foreach (KeyValuePair<string, Unit> pair in previewById)
+				{
+					if (!allowedCombatants.Contains(pair.Key))
+					{
+						hide.Add(pair.Key);
+					}
+				}
+
+				for (int i = 0; i < hide.Count; i++)
+				{
+					RemovePreviewCombatant(hide[i]);
+				}
+			}
+
+			if (File.Combatants != null)
+			{
+				for (int i = 0; i < File.Combatants.Count; i++)
+				{
+					EncounterCombatantModel combatant = File.Combatants[i];
+					if (combatant == null
+						|| string.Equals(combatant.Source, EncounterFileModel.SourceSpawn, StringComparison.Ordinal)
+						|| !allowedCombatants.Contains(combatant.Id)
+						|| !EncounterPlacementRules.HasPlacement(combatant))
+					{
+						continue;
+					}
+
+					Unit existing;
+					if (previewById != null && previewById.TryGetValue(combatant.Id, out existing)
+						&& existing != null)
+					{
+						continue;
+					}
+
+					SpawnPreviewCombatant(combatant);
+				}
+			}
+
+			EncounterDecorations.Apply(File, eval);
+			ApplyWalkability(stage, File);
+			ScheduleShowFullGrid();
+			RefreshSpawnMarkers();
 		}
 
 		/// <summary>Stops turns, hides fight HUD, and paints every hex. Call after the preview roster exists.</summary>
@@ -136,6 +227,7 @@ namespace LokrLab.Encounter
 			EncounterProps.Apply(File);
 			ScheduleShowFullGrid();
 			EncounterCameraGizmo.Refresh();
+			EncounterCinematicPathGizmo.Refresh();
 			RefreshSpawnMarkers();
 			EncounterSetupViewport.NotifyBoardReady();
 		}
@@ -534,6 +626,12 @@ namespace LokrLab.Encounter
 		}
 
 		/// <summary>Hides initiative, skills, and End Turn so Setup does not look like a live fight.</summary>
+		/// <remarks>
+		/// Only <see cref="PowerBarsVisibility.HideHud"/> — do not <c>SetActive(false)</c>.
+		/// Deactivating <c>CanvasHUDBars</c> blocks cinematic <c>bars</c> tweens and makes
+		/// <c>UIFightNavController.GetState</c> NRE every frame. The hole fitter skips remapping
+		/// fight HUD and disables those canvases instead, leaving the GameObjects active.
+		/// </remarks>
 		internal static void HideFightHud()
 		{
 			if (MonoSingleton<PowerBarsVisibility>.IsInstanceValid)
@@ -541,26 +639,6 @@ namespace LokrLab.Encounter
 				PowerBarsVisibility hud = MonoSingleton<PowerBarsVisibility>.Instance;
 				hud.hidingHUD = true;
 				hud.HideHud(waitless: true);
-				if (hud.gameObject != null)
-				{
-					hud.gameObject.SetActive(false);
-				}
-			}
-
-			if (InitiativeBar.initiativeInst != null)
-			{
-				InitiativeBar.initiativeInst.gameObject.SetActive(false);
-			}
-
-			if (SkillsBar.InstSkill != null)
-			{
-				SkillsBar.InstSkill.gameObject.SetActive(false);
-			}
-
-			EndTurn endTurn = UnityEngine.Object.FindObjectOfType<EndTurn>();
-			if (endTurn != null)
-			{
-				endTurn.gameObject.SetActive(false);
 			}
 		}
 
@@ -591,6 +669,7 @@ namespace LokrLab.Encounter
 				}
 
 				EncounterCameraGizmo.Refresh();
+				EncounterCinematicPathGizmo.Refresh();
 				EndFreePropDrag();
 				return;
 			}
@@ -650,12 +729,14 @@ namespace LokrLab.Encounter
 			}
 
 			UpdateHover(offset);
+			EncounterCinematicPathGizmo.Refresh();
 		}
 
-		/// <summary>Selects the preview unit on this world point, or writes Place col/row.</summary>
+		/// <summary>Selects the preview unit or prop on this world point, or writes Place col/row.</summary>
 		/// <remarks>
 		/// Uses unclamped <c>PointToHex</c>. Paint tools are handled by <see cref="TickPointer"/>
-		/// so a tap does not double-apply the first cell.
+		/// so a tap does not double-apply the first cell. Select only changes the Node Tree pick;
+		/// Place moves the current pick and never steals selection from another occupant.
 		/// </remarks>
 		internal static bool TryHandleWorld(Vector3 world)
 		{
@@ -665,8 +746,28 @@ namespace LokrLab.Encounter
 			}
 
 			OffsetCoord offset = WorldToOffset(world);
+			if (EncounterCinematicStepEditor.HasPendingPick)
+			{
+				int pickCol = offset.col;
+				int pickRow = offset.row;
+				if (!IsOnLiveBoard(pickCol, pickRow)
+					&& !EncounterPaintRules.TryClampCell(offset.col, offset.row, out pickCol, out pickRow))
+				{
+					LokrLab.Lab.SetStatus("Click a hex on the live board.");
+					return true;
+				}
+
+				EncounterCinematicStepEditor.TryApplyPickedHex(pickCol, pickRow);
+				return true;
+			}
+
+			if (Tool == EncounterEditTool.Select)
+			{
+				return TrySelectAt(world, offset);
+			}
+
 			string occupiedId = OccupantIdAt(offset.col, offset.row);
-			if (!string.IsNullOrEmpty(occupiedId))
+			if (!string.IsNullOrEmpty(occupiedId) && Tool != EncounterEditTool.Place)
 			{
 				SelectCombatant(occupiedId);
 				if (Tool == EncounterEditTool.DrawHex)
@@ -675,28 +776,6 @@ namespace LokrLab.Encounter
 				}
 
 				return true;
-			}
-
-			if (Tool == EncounterEditTool.Place)
-			{
-				string propId = EncounterPropRules.OccupantIdAt(File, offset.col, offset.row);
-				if (string.IsNullOrEmpty(propId))
-				{
-					propId = EncounterPropRules.NearestFreeId(File, world.x, world.y, PropPickRadiusSquared());
-				}
-
-				if (!string.IsNullOrEmpty(propId))
-				{
-					EncounterPropModel already = SelectedProp();
-					if (already != null && !already.Snap
-						&& string.Equals(propId, already.Id, StringComparison.Ordinal))
-					{
-						return TryPlaceFreeProp(already, world, live: false);
-					}
-
-					SelectProp(propId);
-					return true;
-				}
 			}
 
 			if (Tool == EncounterEditTool.DrawHex
@@ -754,6 +833,30 @@ namespace LokrLab.Encounter
 			}
 
 			AssignCombatantHex(selected, col, row);
+			return true;
+		}
+
+		/// <summary>Picks the combatant or prop under this world point. Empty space leaves the current pick.</summary>
+		private static bool TrySelectAt(Vector3 world, OffsetCoord offset)
+		{
+			string occupiedId = OccupantIdAt(offset.col, offset.row);
+			if (!string.IsNullOrEmpty(occupiedId))
+			{
+				SelectCombatant(occupiedId);
+				return true;
+			}
+
+			string propId = EncounterPropRules.OccupantIdAt(File, offset.col, offset.row);
+			if (string.IsNullOrEmpty(propId))
+			{
+				propId = EncounterPropRules.NearestFreeId(File, world.x, world.y, PropPickRadiusSquared());
+			}
+
+			if (!string.IsNullOrEmpty(propId))
+			{
+				SelectProp(propId);
+			}
+
 			return true;
 		}
 
@@ -1543,7 +1646,9 @@ namespace LokrLab.Encounter
 				? "Draw Hex"
 				: Tool == EncounterEditTool.PaintTerrain
 					? "Paint Terrain"
-					: "Edit Unit";
+					: Tool == EncounterEditTool.Select
+						? "Select"
+						: "Edit Unit";
 			string extra = IsOnLiveBoard(offset.col, offset.row)
 				? string.Empty
 				: Tool == EncounterEditTool.PaintTerrain
@@ -1885,16 +1990,28 @@ namespace LokrLab.Encounter
 
 		private static string OccupantIdAt(int col, int row)
 		{
+			HashSet<string> visible = File != null
+				? EncounterVariantRules.ResolveCombatantIds(File, EncounterSpawnContext.Setup(SelectedVariantId))
+				: null;
 			if (EncounterBoardRules.HasPlacementAt(File, col, row))
 			{
 				for (int i = 0; i < File.Combatants.Count; i++)
 				{
 					EncounterCombatantModel combatant = File.Combatants[i];
-					if (combatant != null && EncounterPlacementRules.HasPlacement(combatant)
-						&& combatant.Col.Value == col && combatant.Row.Value == row)
+					if (combatant == null || !EncounterPlacementRules.HasPlacement(combatant)
+						|| combatant.Col.Value != col || combatant.Row.Value != row)
 					{
-						return combatant.Id;
+						continue;
 					}
+
+					bool spawnPoint = string.Equals(
+						combatant.Source, EncounterFileModel.SourceSpawn, StringComparison.Ordinal);
+					if (!spawnPoint && visible != null && !visible.Contains(combatant.Id))
+					{
+						continue;
+					}
+
+					return combatant.Id;
 				}
 			}
 

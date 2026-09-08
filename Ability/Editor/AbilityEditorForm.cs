@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using LokrLab;
 using LokrLab.Shell;
 using SimpleUI;
 using UnityEngine;
@@ -15,6 +16,11 @@ namespace LokrAbilityLab.Editor
 
 		private static readonly Dictionary<string, UiToggle> behaviorToggles = new Dictionary<string, UiToggle>();
 		private static UiTextField localizationIdField;
+		private static UiTextField nameField;
+		private static UiTextField descriptionField;
+		private static UiTextField descriptionDataField;
+		private static UiTextField descriptionEpicField;
+		private static UiTextField descriptionExtraField;
 		private static UiDropdown teamFilterField;
 		private static AbilityExpressionField castRangeField;
 		private static AbilityExpressionField castMinRangeField;
@@ -236,8 +242,47 @@ namespace LokrAbilityLab.Editor
 			}
 
 			localizationIdField = UiTextField.Create(page.ContentTransform);
-			localizationIdField.OnEndEdit(value => Edit(() => current.LocalizationId = value));
+			localizationIdField.OnEndEdit(value => Edit(() =>
+			{
+				current.LocalizationId = value;
+				RefreshLocalizationFields();
+			}));
 			page.Add(LabeledRow(page.ContentTransform, "Localization Id (blank = same as ability id):", localizationIdField, hoverKey: "envelope.LocalizationId"));
+
+			nameField = UiTextField.Create(page.ContentTransform);
+			nameField.WithVariants(LabLocFiles.AllSuffixes, LabLocFiles.CurrentDefault,
+				suffix => LoadSkillField(suffix, LabCatalogRules.SkillNameLocKey),
+				(suffix, text) => CommitSkillField(suffix, LabCatalogRules.SkillNameLocKey, text));
+			nameField.OnEndEdit(value => CommitSkillField(nameField.CurrentVariant, LabCatalogRules.SkillNameLocKey, value));
+			page.Add(LabeledRow(page.ContentTransform, "Name (tooltip / hero-room trait label):", nameField, hoverKey: "envelope.Name"));
+
+			descriptionField = UiTextField.Create(page.ContentTransform, multiline: true);
+			descriptionField.WithVariants(LabLocFiles.AllSuffixes, LabLocFiles.CurrentDefault,
+				suffix => LoadSkillField(suffix, LabCatalogRules.SkillDescriptionLocKey),
+				(suffix, text) => CommitSkillField(suffix, LabCatalogRules.SkillDescriptionLocKey, text));
+			descriptionField.OnEndEdit(value => CommitSkillField(descriptionField.CurrentVariant, LabCatalogRules.SkillDescriptionLocKey, value));
+			page.Add(LabeledMultiline(page.ContentTransform, "Description:", descriptionField, 56f, hoverKey: "envelope.Description"));
+
+			descriptionDataField = UiTextField.Create(page.ContentTransform, multiline: true);
+			descriptionDataField.WithVariants(LabLocFiles.AllSuffixes, LabLocFiles.CurrentDefault,
+				suffix => LoadSkillField(suffix, LabCatalogRules.SkillDescriptionDataLocKey),
+				(suffix, text) => CommitSkillField(suffix, LabCatalogRules.SkillDescriptionDataLocKey, text));
+			descriptionDataField.OnEndEdit(value => CommitSkillField(descriptionDataField.CurrentVariant, LabCatalogRules.SkillDescriptionDataLocKey, value));
+			page.Add(LabeledMultiline(page.ContentTransform, "Description Data (optional stat-line template, e.g. {MinDamage} - {MaxDamage} {icon#damagePhysical}):", descriptionDataField, 60f, hoverKey: "envelope.DescriptionData"));
+
+			descriptionEpicField = UiTextField.Create(page.ContentTransform, multiline: true);
+			descriptionEpicField.WithVariants(LabLocFiles.AllSuffixes, LabLocFiles.CurrentDefault,
+				suffix => LoadSkillField(suffix, LabCatalogRules.SkillDescriptionEpicLocKey),
+				(suffix, text) => CommitSkillField(suffix, LabCatalogRules.SkillDescriptionEpicLocKey, text));
+			descriptionEpicField.OnEndEdit(value => CommitSkillField(descriptionEpicField.CurrentVariant, LabCatalogRules.SkillDescriptionEpicLocKey, value));
+			page.Add(LabeledMultiline(page.ContentTransform, "Description Epic (optional epic-rank extra text):", descriptionEpicField, 48f, hoverKey: "envelope.DescriptionEpic"));
+
+			descriptionExtraField = UiTextField.Create(page.ContentTransform, multiline: true);
+			descriptionExtraField.WithVariants(LabLocFiles.AllSuffixes, LabLocFiles.CurrentDefault,
+				suffix => LoadSkillField(suffix, LabCatalogRules.SkillDescriptionExtraLocKey),
+				(suffix, text) => CommitSkillField(suffix, LabCatalogRules.SkillDescriptionExtraLocKey, text));
+			descriptionExtraField.OnEndEdit(value => CommitSkillField(descriptionExtraField.CurrentVariant, LabCatalogRules.SkillDescriptionExtraLocKey, value));
+			page.Add(LabeledMultiline(page.ContentTransform, "Description Extra (optional footnote):", descriptionExtraField, 48f, hoverKey: "envelope.DescriptionExtra"));
 
 			teamFilterField = UiDropdown.Create(page.ContentTransform, AbilityEnvelopeOptions.TeamFilters);
 			teamFilterField.OnValueChanged(index => Edit(() => current.TeamFilter = AbilityEnvelopeOptions.TeamFilters[index]));
@@ -349,6 +394,7 @@ namespace LokrAbilityLab.Editor
 			}
 
 			localizationIdField.SetText(current.LocalizationId);
+			RefreshLocalizationFields();
 			teamFilterField.SetValueSilently(IndexOfOr0(AbilityEnvelopeOptions.TeamFilters, current.TeamFilter));
 			castRangeField.SetText(current.CastRange);
 			castMinRangeField.SetText(current.CastMinRange);
@@ -585,6 +631,50 @@ namespace LokrAbilityLab.Editor
 			row.Add(field.FixedHeight(28f));
 			LabHoverInfo.Bind(row.GameObject, hoverKey, currentValue);
 			return row;
+		}
+
+		/// <summary>Label plus a multiline text field row at a caller-chosen height, optionally bound to the hover-info strip.</summary>
+		internal static UiElement LabeledMultiline(Transform parent, string label, UiTextField field, float fieldHeight, string hoverKey = null)
+		{
+			UiStack row = UiStack.Vertical(parent, UiTheme.Default, spacing: 2f, padding: 0f);
+			row.Add(UiLabel.Create(row.ContentTransform, label, UiTheme.Default, 11).FixedHeight(18f));
+			row.Add(field.FixedHeight(fieldHeight));
+			LabHoverInfo.Bind(row.GameObject, hoverKey);
+			return row;
+		}
+
+		/// <summary>Reads one SKILL_&lt;locStem&gt;_* key for a locale, using the ability's own current LocalizationId (or Id).</summary>
+		private static string LoadSkillField(string suffix, Func<string, string> keyFn)
+		{
+			return current == null ? string.Empty : AbilityLocalization.GetKey(current, suffix, keyFn(AbilityLocalization.LocStem(current)));
+		}
+
+		/// <summary>Writes one SKILL_&lt;locStem&gt;_* key for a locale and marks the library session dirty, unless Bind/Refresh is pushing values (mirrors <see cref="Edit"/>).</summary>
+		private static void CommitSkillField(string suffix, Func<string, string> keyFn, string text)
+		{
+			if (suppressFieldEvents || current == null)
+			{
+				return;
+			}
+
+			AbilityLocalization.SetKey(current, suffix, keyFn(AbilityLocalization.LocStem(current)), text);
+			LabSaveUx.MarkDirty();
+		}
+
+		/// <summary>Resets Name/Description/Data/Epic/Extra back to <see cref="LabLocFiles.CurrentDefault"/> for the ability's current LocalizationId stem -- called on Bind and whenever Localization Id itself changes, since every one of those fields' keys is stem-relative.</summary>
+		private static void RefreshLocalizationFields()
+		{
+			if (current == null || nameField == null)
+			{
+				return;
+			}
+
+			string locale = LabLocFiles.CurrentDefault;
+			nameField.ResetVariant(locale, LoadSkillField(locale, LabCatalogRules.SkillNameLocKey));
+			descriptionField.ResetVariant(locale, LoadSkillField(locale, LabCatalogRules.SkillDescriptionLocKey));
+			descriptionDataField.ResetVariant(locale, LoadSkillField(locale, LabCatalogRules.SkillDescriptionDataLocKey));
+			descriptionEpicField.ResetVariant(locale, LoadSkillField(locale, LabCatalogRules.SkillDescriptionEpicLocKey));
+			descriptionExtraField.ResetVariant(locale, LoadSkillField(locale, LabCatalogRules.SkillDescriptionExtraLocKey));
 		}
 
 		internal static int IndexOfOr0(string[] options, string value)

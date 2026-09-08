@@ -12,6 +12,9 @@ namespace LokrLab.Encounter
 		/// <summary>True while this live Encounter fight owns the next or current embed spawn.</summary>
 		internal static bool IsArmed { get; private set; }
 
+		/// <summary>Named variant standing in for quest context during this Sandbox run, or empty to roll every variant.</summary>
+		internal static string SelectedVariantId { get; private set; } = string.Empty;
+
 		/// <summary>Arena prefab name used when the host enqueues the ephemeral quest.</summary>
 		internal static string Template { get; private set; }
 
@@ -20,6 +23,9 @@ namespace LokrLab.Encounter
 
 		/// <summary>True while this session started with parked BadSide pockets still to aggro.</summary>
 		internal static bool ExplorationActive { get; private set; }
+
+		/// <summary>Encounter project folder used to resolve Lab music WAVs. Empty when unknown.</summary>
+		internal static string FolderPath { get; private set; } = string.Empty;
 
 		/// <summary>Unit id to spawn at the first hero spawn point, or null to leave spawn points empty.</summary>
 		internal static string FillUnitId { get; private set; }
@@ -41,7 +47,7 @@ namespace LokrLab.Encounter
 		/// <param name="fillUnitId">Character or vanilla unit id for the first hero spawn point; null leaves every spawn empty.</param>
 		/// <param name="fillLevel">Rank to spawn the fill at.</param>
 		/// <param name="showDebugPanel">Sandbox always passes true.</param>
-		internal static void Arm(EncounterFileModel file, string fillUnitId, int fillLevel, bool showDebugPanel)
+		internal static void Arm(EncounterFileModel file, string fillUnitId, int fillLevel, bool showDebugPanel, string selectedVariantId = null, string folderPath = null)
 		{
 			EncounterEdit.Disarm();
 			File = file;
@@ -52,6 +58,8 @@ namespace LokrLab.Encounter
 			FillLevel = fillLevel < 1 ? 1 : fillLevel;
 			ShowDebugPanel = showDebugPanel;
 			ExplorationActive = file != null && file.Exploration;
+			SelectedVariantId = selectedVariantId ?? string.Empty;
+			FolderPath = folderPath ?? string.Empty;
 			IsArmed = true;
 		}
 
@@ -65,7 +73,11 @@ namespace LokrLab.Encounter
 			FillLevel = 1;
 			ShowDebugPanel = false;
 			ExplorationActive = false;
+			SelectedVariantId = string.Empty;
+			FolderPath = string.Empty;
 			EncounterExploration.Reset();
+			EncounterMusic.Reset();
+			EncounterCinematic.Reset();
 		}
 	}
 }

@@ -430,52 +430,91 @@ namespace LokrLab.Editor.General
 			MarkDirtyAndRefresh();
 		}
 
-		/// <summary>Adds an empty locale entry, unless it's already tracked or not a recognized non-English locale.</summary>
-		internal static void AddLocalization(string locale)
+/// <summary>Reads a locale's current Name, or empty when the character has no translation for it yet. English is <see cref="CharacterProfile.Name"/> directly, not a Localizations entry.</summary>
+		internal static string GetLocalizedName(string locale)
 		{
-			if (CharacterSession.Profile == null || string.IsNullOrWhiteSpace(locale) || CharacterSession.Profile.Localizations.ContainsKey(locale))
+			if (CharacterSession.Profile == null)
 			{
-				return;
+				return string.Empty;
 			}
-			CharacterSession.Profile.Localizations[locale] = new CharacterLocalizedText();
-			MarkDirtyAndRefresh();
+			if (string.Equals(locale, LabLocFiles.English, System.StringComparison.Ordinal))
+			{
+				return CharacterSession.Profile.Name;
+			}
+			return CharacterSession.Profile.Localizations.TryGetValue(locale, out CharacterLocalizedText entry) ? entry.Name : string.Empty;
 		}
 
-		/// <summary>Removes a locale entry, deleting its localization_&lt;locale&gt;.txt file so a stale translation doesn't linger on disk.</summary>
-		internal static void RemoveLocalization(string locale)
+		/// <summary>Reads a locale's current Description, or empty when the character has no translation for it yet.</summary>
+		internal static string GetLocalizedDescription(string locale)
 		{
-			if (CharacterSession.Profile == null || !CharacterSession.Profile.Localizations.Remove(locale))
+			if (CharacterSession.Profile == null)
 			{
-				return;
+				return string.Empty;
 			}
-			string path = Path.Combine(CharacterSession.Folder, "localization_" + locale + ".txt");
-			if (File.Exists(path))
+			if (string.Equals(locale, LabLocFiles.English, System.StringComparison.Ordinal))
 			{
-				File.Delete(path);
+				return CharacterSession.Profile.Description;
 			}
-			MarkDirtyAndRefresh();
+			return CharacterSession.Profile.Localizations.TryGetValue(locale, out CharacterLocalizedText entry) ? entry.Description : string.Empty;
 		}
 
-		/// <summary>Sets a locale entry's Name.</summary>
-		internal static void SetLocalizationName(string locale, string name)
+		/// <summary>
+		/// Sets a locale's Name, routing English to <see cref="SetName"/> and any other locale to
+		/// its own <see cref="CharacterProfile.Localizations"/> entry (created on first write). A
+		/// locale entry left with both fields blank is pruned so an untouched swap through the
+		/// field's locale chip does not leave an empty stub in character.json.
+		/// </summary>
+		internal static void SetLocalizedName(string locale, string name)
 		{
-			if (CharacterSession.Profile == null || !CharacterSession.Profile.Localizations.TryGetValue(locale, out CharacterLocalizedText entry))
+			if (CharacterSession.Profile == null || string.IsNullOrEmpty(locale))
 			{
 				return;
 			}
+			if (string.Equals(locale, LabLocFiles.English, System.StringComparison.Ordinal))
+			{
+				SetName(name);
+				return;
+			}
+			CharacterLocalizedText entry = GetOrCreateLocalization(locale);
 			entry.Name = name ?? string.Empty;
+			PruneLocalizationIfBlank(locale, entry);
 			MarkDirtyAndRefresh();
 		}
 
-		/// <summary>Sets a locale entry's Description.</summary>
-		internal static void SetLocalizationDescription(string locale, string description)
+		/// <summary>Sets a locale's Description, routing English to <see cref="SetDescription"/> and any other locale to its own <see cref="CharacterProfile.Localizations"/> entry (created on first write; pruned if left fully blank -- see <see cref="SetLocalizedName"/>).</summary>
+		internal static void SetLocalizedDescription(string locale, string description)
 		{
-			if (CharacterSession.Profile == null || !CharacterSession.Profile.Localizations.TryGetValue(locale, out CharacterLocalizedText entry))
+			if (CharacterSession.Profile == null || string.IsNullOrEmpty(locale))
 			{
 				return;
 			}
+			if (string.Equals(locale, LabLocFiles.English, System.StringComparison.Ordinal))
+			{
+				SetDescription(description);
+				return;
+			}
+			CharacterLocalizedText entry = GetOrCreateLocalization(locale);
 			entry.Description = description ?? string.Empty;
+			PruneLocalizationIfBlank(locale, entry);
 			MarkDirtyAndRefresh();
+		}
+
+		private static CharacterLocalizedText GetOrCreateLocalization(string locale)
+		{
+			if (!CharacterSession.Profile.Localizations.TryGetValue(locale, out CharacterLocalizedText entry))
+			{
+				entry = new CharacterLocalizedText();
+				CharacterSession.Profile.Localizations[locale] = entry;
+			}
+			return entry;
+		}
+
+		private static void PruneLocalizationIfBlank(string locale, CharacterLocalizedText entry)
+		{
+			if (string.IsNullOrEmpty(entry.Name) && string.IsNullOrEmpty(entry.Description))
+			{
+				CharacterSession.Profile.Localizations.Remove(locale);
+			}
 		}
 
 		/// <summary>Sets the current character's "soundConfig" block's "assetId" field.</summary>

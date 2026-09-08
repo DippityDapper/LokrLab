@@ -8,7 +8,7 @@ using UnityEngine.UI;
 
 namespace LokrLab.Encounter
 {
-	/// <summary>Setup workspace: auto-loads the template board with an in-hole loading notice, Restart, Place, Draw Hex, Paint Terrain, and Camera bounds.</summary>
+		/// <summary>Setup workspace: auto-loads the template board with an in-hole loading notice, Restart, Select, Place, Draw Hex, Paint Terrain, and Camera bounds.</summary>
 	internal static class EncounterSetupViewport
 	{
 		/// <summary>Workspace tab name.</summary>
@@ -18,6 +18,7 @@ namespace LokrLab.Encounter
 		private static RectTransform setupSlot;
 		private static UiLabel hintLabel;
 		private static UiLabel templateLabel;
+		private static UiButton selectButton;
 		private static UiButton placeButton;
 		private static UiButton drawHexButton;
 		private static UiButton paintTerrainButton;
@@ -48,7 +49,10 @@ namespace LokrLab.Encounter
 
 			UiStack tools = UiStack.Horizontal(host.ContentTransform, UiTheme.Default, spacing: 4f, padding: 0f);
 			host.Add(tools.FixedHeight(28f));
-			placeButton = UiButton.Create(tools.ContentTransform, "Edit Unit", () => SetTool(EncounterEditTool.Place), primary: true);
+			selectButton = UiButton.Create(tools.ContentTransform, "Select", () => SetTool(EncounterEditTool.Select), primary: true);
+			tools.Add(selectButton.FixedWidth(80f));
+			LabHoverInfo.Bind(selectButton.GameObject, "encounter.setup.Select");
+			placeButton = UiButton.Create(tools.ContentTransform, "Edit Unit", () => SetTool(EncounterEditTool.Place), primary: false);
 			tools.Add(placeButton.FixedWidth(90f));
 			LabHoverInfo.Bind(placeButton.GameObject, "encounter.setup.EditUnit");
 			drawHexButton = UiButton.Create(tools.ContentTransform, "Draw Hex", () => SetTool(EncounterEditTool.DrawHex), primary: false);
@@ -103,14 +107,16 @@ namespace LokrLab.Encounter
 		{
 			CancelScheduledShow();
 			HideBoard();
-			EncounterEdit.Tool = EncounterEditTool.Place;
+			EncounterEdit.Tool = EncounterEditTool.Select;
 			host = null;
 			setupSlot = null;
 			hintLabel = null;
 			templateLabel = null;
+			selectButton = null;
 			placeButton = null;
 			drawHexButton = null;
 			paintTerrainButton = null;
+			triggerButton = null;
 			cameraButton = null;
 			gridButton = null;
 			loadingOverlay = null;
@@ -345,11 +351,13 @@ namespace LokrLab.Encounter
 			RefreshToolButtons();
 			Refresh();
 			EncounterCameraGizmo.Refresh();
+			EncounterCinematicPathGizmo.Refresh();
 			EncounterEdit.ShowFullGrid();
 		}
 
 		private static void RefreshToolButtons()
 		{
+			PaintToolButton(selectButton, EncounterEdit.Tool == EncounterEditTool.Select);
 			PaintToolButton(placeButton, EncounterEdit.Tool == EncounterEditTool.Place);
 			PaintToolButton(drawHexButton, EncounterEdit.Tool == EncounterEditTool.DrawHex);
 			PaintToolButton(paintTerrainButton, EncounterEdit.Tool == EncounterEditTool.PaintTerrain);
@@ -376,6 +384,16 @@ namespace LokrLab.Encounter
 
 		private static string HintText()
 		{
+			if (EncounterCinematicStepEditor.HasPendingPick)
+			{
+				return "Click a hex for this cinematic move. Click Pick hex again to cancel.";
+			}
+
+			if (EncounterEdit.Tool == EncounterEditTool.Select)
+			{
+				return "Click a combatant or prop to select it. Switch to Edit Unit to move the selection.";
+			}
+
 			if (EncounterEdit.Tool == EncounterEditTool.DrawHex)
 			{
 				return "Left-drag to draw walkable hexes. Right-drag to block. Click past the edge (left) to grow toward the cursor.";
@@ -400,7 +418,7 @@ namespace LokrLab.Encounter
 				return "Drag a rectangle for Play camera bounds. Drag a handle to resize, inside to move. Play locks zoom to this frame.";
 			}
 
-			return "Drag a Combatants or Props card onto a hex, or select one and tap. The selected unit or prop uses the blue current-turn hex.";
+			return "Tap a hex to move the selected combatant or snap prop. Free-move props follow the cursor. Selection does not change. Combatants need a walkable cell and can grow the board.";
 		}
 
 		private static bool BlankFloor()

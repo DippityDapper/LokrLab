@@ -24,6 +24,13 @@ namespace LokrCharacterLab.Patches
 	/// After Stop then Start, fight HUD often lives in the lab scene;
 	/// <c>IsPointerOverGameObject</c> then misses it and this prefix would steal skill
 	/// / confirm taps. Icon hits skip the original method so EventSystem can deliver <c>OnTap</c>.
+	///
+	/// Sandbox/Setup-only by design, not an oversight: Adventure Play's own fight camera is not
+	/// cropped into a small hole the way Sandbox's is, so it needs none of this and instead uses
+	/// vanilla's own unpatched <c>OnFingerTap</c> directly -- two structurally different code paths
+	/// producing "click a hex" for the two contexts. See
+	/// `docs/roadmaps/not-started/shared-encounter-runtime-api.md`, "Correctly context-specific"
+	/// section, before assuming this needs to cover Adventure Play too.
 	/// </remarks>
 	[HarmonyPatch(typeof(UnitController), "OnFingerTap")]
 	internal static class EmbeddedFightHexInputPatch

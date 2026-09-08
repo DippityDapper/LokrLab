@@ -81,13 +81,17 @@ namespace LokrLab
 		/// <summary>Slides the initiative / skills bars back on after the fight scene hid them for cinematics.</summary>
 		/// <remarks>
 		/// The fight scene serializes <c>runCinematics</c> true, so <c>PowerBarsVisibility.Init</c>
-		/// can HideHud before UnlockCamera runs. If Start already added a skills bar,
-		/// only a missing initiative portrait is added — full AddUnitView would
-		/// duplicate the SkillsBar dictionary key.
+		/// can HideHud before UnlockCamera runs. Clearing that flag is embed-only:
+		/// campaign Lab fights restore HUD after OnStart through this same helper, and
+		/// <c>ShowVictoryCoroutine</c> needs the flag still true so host <c>OnEnd</c> can
+		/// play <c>ShowFightResume</c>. If Start already added a skills bar, only a missing
+		/// initiative portrait is added — full AddUnitView would duplicate the SkillsBar
+		/// dictionary key.
 		/// </remarks>
 		internal static void EnsureFightHud(Stage stage)
 		{
-			if (MonoSingleton<LevelManager>.IsInstanceValid)
+			if (MonoSingleton<LevelManager>.IsInstanceValid
+				&& EncounterFightEndCinematicsRules.SuppressVanillaEndCinematics(EmbeddedFightHost.IsActive))
 			{
 				MonoSingleton<LevelManager>.Instance.runCinematics = false;
 			}
@@ -154,6 +158,69 @@ namespace LokrLab
 			}
 
 			EnsureFightInput(stage);
+		}
+
+		/// <summary>
+		/// Adds a missing InitiativeBar portrait for any unit that needs one, with no SkillsBar
+		/// gate. Internal (not private) so LokrLab.Encounter.Patches.EncounterCampaignSpawnPatch can
+		/// reuse it for real-campaign locked-override fights.
+		/// </summary>
+		/// <remarks>
+		/// EnsureFightHud's own portrait fixup only fires for units already in
+		/// SkillsBar.skillPerUnits -- the player's 5-slot skill bar, populated only for
+		/// player-controlled units. That works in Sandbox, where Finish(takeOverAll: true) flips
+		/// every unit (including enemies) to player-controlled, but never fires for a genuine AI
+		/// enemy, which never gets a skill-bar entry. SandboxRoster.SpawnAt-created enemies in a
+		/// real campaign fight stay AI (Encounter contexts already pass takeOverAll: false), so they
+		/// never satisfy that gate -- confirmed in-game 2026-08-17: EnsureFightHud alone left
+		/// InitiativeBar.HighlightActiveUnit still NULL-dereferencing whenever the active unit was
+		/// one of these AI enemies. This is the same portrait-add vanilla's own enemy spawn path must
+		/// already do for every normal fight to have enemy initiative portraits at all -- just called
+		/// unconditionally here instead of gated on being player-controlled.
+		/// </remarks>
+		internal static void EnsureInitiativePortraits(Stage stage)
+		{
+			if (stage == null || stage.units == null || InitiativeBar.initiativeInst == null)
+			{
+				return;
+			}
+
+			List<PortraitInitiative> portraits = InitiativeBar.initiativeInst.portraits;
+			foreach (Unit unit in stage.units)
+			{
+				if (unit == null || unit.unitView == null || IsHudExempt(unit))
+				{
+					continue;
+				}
+
+				bool exists = false;
+				if (portraits != null)
+				{
+					for (int i = 0; i < portraits.Count; i++)
+					{
+						if (portraits[i] != null && portraits[i].unit == unit.unitView)
+						{
+							exists = true;
+							break;
+						}
+					}
+				}
+
+				if (!exists)
+				{
+					InitiativeBar.initiativeInst.AddPortrait(unit.unitView);
+				}
+			}
+		}
+
+		/// <summary>Retries <see cref="EnsureInitiativePortraits"/> for a few frames until unit views exist.</summary>
+		internal static IEnumerator EnsureInitiativePortraitsLater(Stage stage)
+		{
+			for (int i = 0; i < 8; i++)
+			{
+				yield return null;
+				EnsureInitiativePortraits(stage);
+			}
 		}
 
 		/// <summary>Retries HUD and walk hexes after initiative advances to a player unit.</summary>
@@ -487,7 +554,7 @@ namespace LokrLab
 			}
 		}
 
-		/// <summary>Turns fight HUD objects back on after Setup <c>SetActive(false)</c>.</summary>
+		/// <summary>Turns fight HUD objects back on if a previous hide left them inactive.</summary>
 		private static void RestoreHudObjects()
 		{
 			if (MonoSingleton<PowerBarsVisibility>.IsInstanceValid)
@@ -644,7 +711,11 @@ namespace LokrLab
 				return;
 			}
 
-			MonoSingleton<LevelManager>.Instance.runCinematics = false;
+			if (EncounterFightEndCinematicsRules.SuppressVanillaEndCinematics(EmbeddedFightHost.IsActive))
+			{
+				MonoSingleton<LevelManager>.Instance.runCinematics = false;
+			}
+
 			if (!MonoSingleton<CameraBase>.IsInstanceValid)
 			{
 				return;

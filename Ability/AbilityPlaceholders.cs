@@ -105,9 +105,8 @@ namespace LokrAbilityLab
 			Directory.CreateDirectory(AbilityLabPaths.AbilityIconsFolder(libraryFolder, id));
 			string body = File.ReadAllText(template).Replace(IdToken, id);
 			File.WriteAllText(AbilityLabPaths.AbilityDefinitionPath(libraryFolder, id), body);
-			File.WriteAllText(Path.Combine(destFolder, "localization_en_US.txt"),
-				"\"SKILL_" + id + "_NAME\" = \"" + id + "\"\n" +
-				"\"SKILL_" + id + "_DESCRIPTION\" = \"A new ability.\"\n");
+			LabLocFiles.Upsert(destFolder, LabLocFiles.English, LabCatalogRules.SkillNameLocKey(id), id);
+			LabLocFiles.Upsert(destFolder, LabLocFiles.English, LabCatalogRules.SkillDescriptionLocKey(id), "A new ability.");
 			error = null;
 			return true;
 		}

@@ -25,7 +25,6 @@ namespace LokrLab.Editor
 			PropertiesCategoryRegistry.RegisterCategory("Appearance", "Appearance", CharacterAppearancePanel.Build, CharacterAppearancePanel.Refresh);
 			PropertiesCategoryRegistry.RegisterCategory("Skills", "Skills", CharacterSkillsPanel.Build, CharacterSkillsPanel.Refresh);
 			PropertiesCategoryRegistry.RegisterCategory("Sound", "Sound", CharacterSoundPanel.Build, CharacterSoundPanel.Refresh);
-			PropertiesCategoryRegistry.RegisterCategory("Localization", "Localization", CharacterLocalizationPanel.Build, CharacterLocalizationPanel.Refresh);
 		}
 
 		/// <summary>Builds the nav panel, every registered category's section into the shared inspector, and the Home button.</summary>

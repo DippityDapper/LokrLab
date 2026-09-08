@@ -48,7 +48,8 @@ clears AspectUtility's cached cameras, destroys leftover `HexGridRoot`
 objects and leaked lab-scene fight HUD (`Icon`/`EndTurn` canvases,
 `SkillsBar` / `SkillInfo` roots), clears fight MonoSingletons
 (`HexBoardViewComponent`, `CameraBase`, `LevelManager`,
-`StageControllerComponent`, `PowerBarsVisibility`), restores FadeScreen
+`StageControllerComponent`, `PowerBarsVisibility`,
+`NewMapManagerComponent`), restores FadeScreen
 to Overlay and the lab backdrop as `MainCamera` (untags the hole camera
 first), then unloads asynchronously. A load
 that finishes after Stop is unloaded instead of left behind. A new Start
@@ -58,6 +59,20 @@ waits for that unload so two fight scenes cannot overlap.
 Stop must not call `ReopenAfterFight`. Host also forwards
 `StartEmbeddedFight` / `StopEmbeddedFight` (implemented in
 `LokrCharacterLab`).
+
+Adventure Play (Phase 4) reuses this host for the map scene and then
+swaps to the fight scene on an intercepted `TransitionToNextScene`.
+`AdventureSaveIsolation` points `SaveGameManager.SLOTIDX` at slot 99
+for the session and restores a pre-Play `CreateSaveGame` snapshot on
+Stop so the player's real slot is never written. `FightEndedHandler`
+is allowed while Play is active; victory/defeat destinations reload
+the map embed instead of leaving the Lab. Phase 5 authored maps still
+load a vanilla `mapPrefab` as host art; `AdventureMapPreparePatch`
+rewrites that graph from `adventure.json` nodes/roads before
+`MapNodesHelper.PrepareNodes` on a live map load (embedded Play or a
+real atlas polaroid start). An optional `background.png` in the
+project folder is placed at its own aspect inside the authored camera
+bounds. Authored Play deletes the host backdrop, props, and decor first.
 
 The hole must have a real height (`Grow()`, `minHeight`, no
 `ContentSizeFitter`). A collapsed hole leaves the gameplay camera

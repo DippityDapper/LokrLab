@@ -139,9 +139,29 @@ namespace LokrLab.Encounter
 		}
 
 		/// <summary>Id of another combatant on the same hex, or null.</summary>
+		/// <remarks>
+		/// Variant-assigned rows share an authored hex on purpose (Encounter Creator Phase 25).
+		/// Spawn exclusive-picks at most one occupant, so those rows are not a play collision.
+		/// Two ungrouped units on one hex still count.
+		/// </remarks>
 		internal static string DuplicateHexId(EncounterFileModel file, EncounterCombatantModel combatant)
 		{
-			if (file == null || file.Combatants == null || !HasPlacement(combatant))
+			if (!HasPlacement(combatant))
+			{
+				return null;
+			}
+
+			return DuplicateHexId(file, combatant, combatant.Col.Value, combatant.Row.Value);
+		}
+
+		/// <summary>Id of another combatant already on <paramref name="col"/>,<paramref name="row"/>, or null.</summary>
+		internal static string DuplicateHexId(
+			EncounterFileModel file,
+			EncounterCombatantModel combatant,
+			int col,
+			int row)
+		{
+			if (file == null || file.Combatants == null || combatant == null)
 			{
 				return null;
 			}
@@ -151,18 +171,31 @@ namespace LokrLab.Encounter
 				EncounterCombatantModel other = file.Combatants[i];
 				if (other == null || other == combatant
 					|| string.Equals(other.Id, combatant.Id, StringComparison.Ordinal)
-					|| !HasPlacement(other))
+					|| !HasPlacement(other)
+					|| !string.IsNullOrEmpty(other.VariantId)
+					|| !string.IsNullOrEmpty(combatant.VariantId))
 				{
 					continue;
 				}
 
-				if (other.Col.Value == combatant.Col.Value && other.Row.Value == combatant.Row.Value)
+				if (other.Col.Value == col && other.Row.Value == row)
 				{
 					return other.Id;
 				}
 			}
 
 			return null;
+		}
+
+		/// <summary>True when both rows belong to the same named variant.</summary>
+		internal static bool SameVariantGroup(EncounterCombatantModel left, EncounterCombatantModel right)
+		{
+			if (left == null || right == null)
+			{
+				return false;
+			}
+
+			return EncounterVariantRules.SameVariant(left.VariantId, right.VariantId);
 		}
 
 		/// <summary>Inspector warning, or null when placement is legal or unset.</summary>

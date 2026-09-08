@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using LokrCharacterLoader;
 using LokrLab.Shell;
 using LokrLabApi;
 using SimpleUI;
@@ -8,6 +7,10 @@ using UnityEngine;
 namespace LokrLab
 {
 	/// <summary>Inspector list that edits one folder's aliases.json (short name → unique id).</summary>
+	/// <remarks>
+	/// Edits go through <see cref="LabAliasesDraft"/> and <see cref="LabSaveUx.MarkDirty"/>; File →
+	/// Save flushes. Draw never writes disk, so import <c>SeedSelf</c> is unaffected.
+	/// </remarks>
 	internal static class LabAliasesInspector
 	{
 		/// <summary>Draws add / remove / edit rows for <paramref name="folder"/>/aliases.json.</summary>
@@ -18,7 +21,7 @@ namespace LokrLab
 			section.Add(UiLabel.Create(section.ContentTransform, "Aliases", theme, theme.TitleFontSize)
 				.FixedHeight(26f));
 			section.Add(UiLabel.Create(section.ContentTransform,
-				"Short names used as $alias in this folder only. Saving this list writes aliases.json.",
+				"Short names used as $alias in this folder only. File → Save writes aliases.json.",
 				theme, 11, TextAnchor.UpperLeft).FixedHeight(36f));
 
 			if (string.IsNullOrEmpty(folder))
@@ -27,7 +30,7 @@ namespace LokrLab
 				return;
 			}
 
-			Dictionary<string, string> map = LabAliases.Load(folder);
+			Dictionary<string, string> map = LabAliasesDraft.GetWorkingMap(folder);
 			List<string> keys = new List<string>(map.Keys);
 			keys.Sort(System.StringComparer.OrdinalIgnoreCase);
 			for (int i = 0; i < keys.Count; i++)
@@ -40,7 +43,7 @@ namespace LokrLab
 			{
 				string fresh = NextKey(map);
 				map[fresh] = string.Empty;
-				LabAliases.Save(folder, map);
+				Commit(folder, map);
 				LokrLabApi.LokrLabApi.RequestRefresh();
 			}, primary: false).FixedHeight(28f));
 		}
@@ -64,13 +67,13 @@ namespace LokrLab
 			idField.OnEndEdit(value =>
 			{
 				map[currentKey] = value != null ? value.Trim() : string.Empty;
-				LabAliases.Save(folder, map);
+				Commit(folder, map);
 			});
 			row.Add(LabClipboard.CreateCopyButton(row.ContentTransform, () => idField.InputField.text));
 			row.Add(UiButton.Create(row.ContentTransform, "x", () =>
 			{
 				map.Remove(currentKey);
-				LabAliases.Save(folder, map);
+				Commit(folder, map);
 				LokrLabApi.LokrLabApi.RequestRefresh();
 			}, primary: false).FixedWidth(28f));
 			return row.FixedHeight(28f);
@@ -97,8 +100,14 @@ namespace LokrLab
 			string uniqueId = map[oldKey];
 			map.Remove(oldKey);
 			map[next] = uniqueId;
-			LabAliases.Save(folder, map);
+			Commit(folder, map);
 			LokrLabApi.LokrLabApi.RequestRefresh();
+		}
+
+		private static void Commit(string folder, Dictionary<string, string> map)
+		{
+			LabAliasesDraft.Remember(folder, map);
+			LabSaveUx.MarkDirty();
 		}
 
 		private static string NextKey(Dictionary<string, string> map)

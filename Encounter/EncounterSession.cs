@@ -11,6 +11,9 @@ namespace LokrLab.Encounter
 		/// <summary>In-memory payload. Edits land here until File → Save.</summary>
 		internal EncounterFileModel File { get; set; }
 
+		/// <summary>Named variant selected in the Node Tree for Setup board filter and Sandbox context. Empty means unfiltered / roll-all.</summary>
+		internal string SelectedVariantId { get; set; } = string.Empty;
+
 		/// <summary>Builds a session for the given encounter folder, creating files when missing.</summary>
 		internal static EncounterSession Create(string folder)
 		{
@@ -23,6 +26,7 @@ namespace LokrLab.Encounter
 			string id = Path.GetFileName(folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
 			string display = ProjectMarker.TryReadDisplayName(folder) ?? id;
 			EncounterFileModel file = EncounterFileModel.LoadOrEmpty(folder);
+			file.Localizations = LabLocFiles.LoadAll(folder);
 			if (!System.IO.File.Exists(EncounterLabPaths.EncounterFile(folder)))
 			{
 				file.TryWrite(folder);
@@ -52,6 +56,8 @@ namespace LokrLab.Encounter
 			{
 				return false;
 			}
+
+			LabLocFiles.SaveAll(FolderPath, File.Localizations);
 
 			IsDirty = false;
 			return true;

@@ -17,7 +17,11 @@ namespace LokrCharacterLab.Patches
 	/// unclamped. Encounter Play with an authored <c>camera</c> skips the wheel when
 	/// <c>lockZoom</c> is on and clamps this drag write — vanilla
 	/// <c>ClampTargetCameraPosition</c> never sees embed pan because this prefix
-	/// replaces LateUpdate.
+	/// replaces LateUpdate. Blocked entirely while a Lab cinematic is running (see
+	/// <see cref="CinematicManagerComponent.isCinematicRunning"/>) — confirmed in-game 2026-08-21 the
+	/// player could still drag/zoom during a playing cinematic because this replacement never
+	/// checked that flag, unlike vanilla's own campaign cinematics where the curtain plus this
+	/// component simply not existing outside the Stage hole made it moot.
 	/// </remarks>
 	[HarmonyPatch(typeof(CameraBaseMousePan), "LateUpdate")]
 	internal static class EmbeddedFightCameraPatches
@@ -35,6 +39,12 @@ namespace LokrCharacterLab.Patches
 			if (!EmbeddedFightHost.IsActive)
 			{
 				return true;
+			}
+
+			if (MonoSingleton<CinematicManagerComponent>.IsInstanceValid
+				&& MonoSingleton<CinematicManagerComponent>.Instance.isCinematicRunning)
+			{
+				return false;
 			}
 
 			Traverse traverse = Traverse.Create(__instance);

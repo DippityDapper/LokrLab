@@ -212,8 +212,8 @@ Done and confirmed in-game 2026-08-16 (LokrLab 0.12.36 / LokrLabApi
 
 Done and confirmed in-game 2026-08-16 (LokrLab 0.12.37):
 
-- Add Combatant factory on the Combatants folder (Character vs unit).
-- File → Add Combatant when an Encounter session is open.
+- Add Combatant factory on the Variants folder (and named variant / Ungrouped).
+- File → Add Combatant when an Encounter session is open (selects Variants).
 - Combatant inspector: side, level (Character ranks only), remove, Jump.
 - Missing Character folder: listed with a warning; Jump is disabled.
 - Shared `ProjectReferencePickerModal` for Character picks (async; the

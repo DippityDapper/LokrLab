@@ -27,20 +27,35 @@ namespace LokrLab.Encounter
 			registration.Delete = DeleteEncounter;
 			registration.ResolveDisplayName = ResolveDisplayName;
 			registration.RegisterNodeTreeContributor(EncounterNodes.Contribute, priority: 0);
-			registration.RegisterNodeFactory(EncounterNodes.CombatantKind, new[] { EncounterNodes.CombatantsKind },
+			registration.RegisterNodeFactory(EncounterNodes.CombatantKind, new[]
+				{
+					EncounterNodes.CombatantsKind,
+					EncounterNodes.VariantsKind,
+					EncounterNodes.VariantKind,
+					EncounterNodes.UngroupedKind
+				},
 				EncounterNodes.CreateCombatant);
+			registration.RegisterNodeFactory(EncounterNodes.VariantKind, new[] { EncounterNodes.VariantsKind },
+				EncounterNodes.CreateVariant);
 			registration.RegisterNodeFactory(EncounterNodes.TerrainKind, new[] { EncounterNodes.TerrainsKind },
 				EncounterNodes.CreateTerrain);
 			registration.RegisterNodeFactory(EncounterNodes.PropKind, new[] { EncounterNodes.PropsKind },
 				EncounterNodes.CreateProp);
 			registration.RegisterNodeFactory(EncounterNodes.DecorationKind, new[] { EncounterNodes.DecorationsKind },
 				EncounterNodes.CreateDecoration);
+			registration.RegisterNodeFactory(EncounterNodes.PocketKind, new[] { EncounterNodes.PocketsKind },
+				EncounterNodes.CreatePocket);
 			registration.RegisterNodeFactory(EncounterNodes.TriggerKind, new[] { EncounterNodes.TriggersKind },
 				EncounterNodes.CreateTrigger);
+			registration.RegisterNodeFactory(EncounterNodes.CinematicKind, new[] { EncounterNodes.CinematicsKind },
+				EncounterNodes.CreateCinematic);
 			registration.RegisterNodeFactory(EncounterNodes.SpawnPointKind, new[] { EncounterNodes.SpawnPointsKind },
 				EncounterNodes.CreateSpawnPoint);
 			registration.RegisterInspectorDrawer(EncounterNodes.EncounterKind, EncounterNodes.DrawEncounter);
 			registration.RegisterInspectorDrawer(EncounterNodes.CombatantsKind, EncounterNodes.DrawCombatants);
+			registration.RegisterInspectorDrawer(EncounterNodes.VariantsKind, EncounterNodes.DrawVariants);
+			registration.RegisterInspectorDrawer(EncounterNodes.UngroupedKind, EncounterNodes.DrawUngrouped);
+			registration.RegisterInspectorDrawer(EncounterNodes.VariantKind, EncounterNodes.DrawVariant);
 			registration.RegisterInspectorDrawer(EncounterNodes.CombatantKind, EncounterNodes.DrawCombatant);
 			registration.RegisterInspectorDrawer(EncounterNodes.TerrainsKind, EncounterNodes.DrawTerrains);
 			registration.RegisterInspectorDrawer(EncounterNodes.TerrainKind, EncounterNodes.DrawTerrain);
@@ -48,8 +63,12 @@ namespace LokrLab.Encounter
 			registration.RegisterInspectorDrawer(EncounterNodes.PropKind, EncounterNodes.DrawProp);
 			registration.RegisterInspectorDrawer(EncounterNodes.DecorationsKind, EncounterNodes.DrawDecorations);
 			registration.RegisterInspectorDrawer(EncounterNodes.DecorationKind, EncounterNodes.DrawDecoration);
+			registration.RegisterInspectorDrawer(EncounterNodes.PocketsKind, EncounterNodes.DrawPockets);
+			registration.RegisterInspectorDrawer(EncounterNodes.PocketKind, EncounterNodes.DrawPocket);
 			registration.RegisterInspectorDrawer(EncounterNodes.TriggersKind, EncounterNodes.DrawTriggers);
 			registration.RegisterInspectorDrawer(EncounterNodes.TriggerKind, EncounterNodes.DrawTrigger);
+			registration.RegisterInspectorDrawer(EncounterNodes.CinematicsKind, EncounterNodes.DrawCinematics);
+			registration.RegisterInspectorDrawer(EncounterNodes.CinematicKind, EncounterNodes.DrawCinematic);
 			registration.RegisterInspectorDrawer(EncounterNodes.SpawnPointsKind, EncounterNodes.DrawSpawnPoints);
 			registration.RegisterInspectorDrawer(EncounterNodes.SpawnPointKind, EncounterNodes.DrawSpawnPoint);
 			registration.RegisterInspectorDrawer(EncounterNodes.AliasesKind, EncounterNodes.DrawAliases);
@@ -84,9 +103,11 @@ namespace LokrLab.Encounter
 				isVisible: IsEncounterSession);
 			LokrLabApi.LokrLabApi.RegisterMenuItem("File", "Add Trigger", PromptAddTrigger, priority: 9,
 				isVisible: IsEncounterSession);
-			LokrLabApi.LokrLabApi.RegisterMenuItem("File", "Add Spawn Point", PromptAddSpawnPoint, priority: 10,
+			LokrLabApi.LokrLabApi.RegisterMenuItem("File", "Add Cinematic", PromptAddCinematic, priority: 10,
 				isVisible: IsEncounterSession);
-			LokrLabApi.LokrLabApi.RegisterMenuItem("File", "Import Vanilla Encounter...", VanillaEncounterImportModal.Show, priority: 11);
+			LokrLabApi.LokrLabApi.RegisterMenuItem("File", "Add Spawn Point", PromptAddSpawnPoint, priority: 11,
+				isVisible: IsEncounterSession);
+			LokrLabApi.LokrLabApi.RegisterMenuItem("File", "Import Vanilla Encounter...", VanillaEncounterImportModal.Show, priority: 12);
 			registration.RegisterWorkspace(new WorkspaceRegistration
 			{
 				Name = EncounterSetupViewport.WorkspaceName,
@@ -102,6 +123,7 @@ namespace LokrLab.Encounter
 				IconKey = "Sandbox",
 				Priority = 10,
 				BuildViewport = EncounterSandboxViewport.Build,
+				OnActivated = EncounterSandboxViewport.OnActivated,
 				OnDeactivated = EncounterSandboxViewport.OnDeactivated
 			});
 		}
@@ -191,6 +213,11 @@ namespace LokrLab.Encounter
 		private static void PromptAddTrigger()
 		{
 			EncounterNodes.CreateTrigger(null, LokrLabApi.LokrLabApi.CurrentSession);
+		}
+
+		private static void PromptAddCinematic()
+		{
+			EncounterNodes.CreateCinematic(null, LokrLabApi.LokrLabApi.CurrentSession);
 		}
 
 		private static void PromptAddSpawnPoint()

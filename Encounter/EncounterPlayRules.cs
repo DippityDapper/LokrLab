@@ -3,6 +3,12 @@ using System;
 namespace LokrLab.Encounter
 {
 	/// <summary>Unity-free Sandbox validation: GoodSide or a filled spawn point, no duplicate hexes.</summary>
+	/// <remarks>
+	/// Duplicate-hex checks go through <see cref="EncounterPlacementRules.DuplicateHexId"/>, which
+	/// ignores variant-assigned rows. Imported rooms like Woods Crossroads keep every
+	/// <c>CheckCanSpawn</c> alternate on the same hex; spawn exclusive-picks one occupant, so
+	/// those rows must not block Sandbox Start.
+	/// </remarks>
 	internal static class EncounterPlayRules
 	{
 		/// <summary>Resolved unit-definition id for a combatant row, or empty.</summary>

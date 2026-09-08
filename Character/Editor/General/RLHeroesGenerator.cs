@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
-using System.Text.RegularExpressions;
 using LokrModAPI.Serialization;
 using LokrCharacterLoader;
 using LokrLab;
@@ -30,15 +29,10 @@ namespace LokrLab.Editor.General
 			string locStem = profile.IsVanillaOverride
 				? VanillaOverrideRules.LocStem(profile.VanillaNameStem, profile.VanillaSourceUniqueId)
 				: profile.Id;
-			SyncLocalizationFile(characterFolder, "localization_en_US.txt", locStem, profile.Name, profile.Description);
+			SyncLocalizationFile(characterFolder, LabLocFiles.English, locStem, profile.Name, profile.Description);
 			foreach (KeyValuePair<string, CharacterLocalizedText> localization in profile.Localizations)
 			{
-				SyncLocalizationFile(
-					characterFolder,
-					"localization_" + localization.Key + ".txt",
-					locStem,
-					localization.Value.Name,
-					localization.Value.Description);
+				SyncLocalizationFile(characterFolder, localization.Key, locStem, localization.Value.Name, localization.Value.Description);
 			}
 		}
 
@@ -224,72 +218,30 @@ namespace LokrLab.Editor.General
 			}
 		}
 
-		/// <summary>Read-modify-writes just the UNIT_*_NAME_0001/UNIT_*_LORE lines in the given locale file (e.g. localization_en_US.txt, localization_es.txt), leaving every other line (including an imported character's copied-wholesale SKILL_*/COMBAT_MODIFIER_* lines) untouched. Called once for English (profile.Name/Description) and once per CharacterProfile.Localizations entry.</summary>
+		/// <summary>Upserts the UNIT_*_NAME_0001/UNIT_*_LORE keys into this character's <c>localizations/&lt;suffix&gt;.txt</c>, leaving every other key (including an imported character's copied-wholesale SKILL_*/COMBAT_MODIFIER_* lines) untouched. Called once for English (profile.Name/Description) and once per CharacterProfile.Localizations entry.</summary>
 		/// <remarks>
 		/// The UNIT_* stem is the unique id (engine key), not $alias. Roster lookup is
 		/// UNIT_&lt;definition.name&gt;_NAME_0001 after $alias expand on rlheroes.txt, so a
-		/// UNIT_$assassin_NAME_0001 line never matches.
+		/// UNIT_$assassin_NAME_0001 line never matches. Also deletes a leftover pre-<c>localizations/</c>
+		/// root <c>localization_&lt;suffix&gt;.txt</c> for this suffix now that its content lives in
+		/// the new folder -- see <see cref="LabLocFiles"/>'s own remarks for why that move happens
+		/// here (on save) rather than passively at boot.
 		/// </remarks>
-		private static void SyncLocalizationFile(string characterFolder, string fileName, string id, string name, string description)
+		private static void SyncLocalizationFile(string characterFolder, string suffix, string id, string name, string description)
 		{
-			string path = Path.Combine(characterFolder, fileName);
 			string nameKey = LabCatalogRules.UnitNameLocKey(id);
 			string loreKey = LabCatalogRules.UnitLoreLocKey(id);
-
-			List<string> lines = File.Exists(path) ? new List<string>(File.ReadAllLines(path)) : new List<string>();
-			bool nameWritten = UpsertLine(lines, nameKey, name);
-			bool loreWritten = UpsertLine(lines, loreKey, description);
-			if (!nameWritten)
-			{
-				lines.Add(FormatLine(nameKey, name));
-			}
-			if (!loreWritten)
-			{
-				lines.Add(FormatLine(loreKey, description));
-			}
+			LabLocFiles.Upsert(characterFolder, suffix, nameKey, name);
+			LabLocFiles.Upsert(characterFolder, suffix, loreKey, description);
 
 			string aliasKey = LabAliases.FindKeyForId(LabAliases.Load(characterFolder), id);
 			if (!string.IsNullOrEmpty(aliasKey))
 			{
-				RemoveKeyedLine(lines, "UNIT_$" + aliasKey + "_NAME_0001");
-				RemoveKeyedLine(lines, "UNIT_$" + aliasKey + "_LORE");
+				LabLocFiles.RemoveKey(characterFolder, suffix, "UNIT_$" + aliasKey + "_NAME_0001");
+				LabLocFiles.RemoveKey(characterFolder, suffix, "UNIT_$" + aliasKey + "_LORE");
 			}
 
-			File.WriteAllLines(path, lines);
-		}
-
-		/// <summary>Replaces an existing "KEY" = "VALUE" line in place, matching the base game's LocalizationManager.lineKVRegexp format exactly. Returns true if found and replaced; false if the caller still needs to append a new line.</summary>
-		private static bool UpsertLine(List<string> lines, string key, string value)
-		{
-			Regex keyPattern = new Regex("^\\s*\"" + Regex.Escape(key) + "\"\\s*=");
-			for (int i = 0; i < lines.Count; i++)
-			{
-				if (keyPattern.IsMatch(lines[i]))
-				{
-					lines[i] = FormatLine(key, value);
-					return true;
-				}
-			}
-			return false;
-		}
-
-		/// <summary>Removes a localization line whose key matches, so stale UNIT_$alias_* stems do not sit beside the unique-id keys.</summary>
-		private static void RemoveKeyedLine(List<string> lines, string key)
-		{
-			Regex keyPattern = new Regex("^\\s*\"" + Regex.Escape(key) + "\"\\s*=");
-			for (int i = lines.Count - 1; i >= 0; i--)
-			{
-				if (keyPattern.IsMatch(lines[i]))
-				{
-					lines.RemoveAt(i);
-				}
-			}
-		}
-
-		/// <summary>Formats a "KEY" = "VALUE" localization line, escaping quotes in the value.</summary>
-		private static string FormatLine(string key, string value)
-		{
-			return "\"" + key + "\" = \"" + (value ?? string.Empty).Replace("\"", "\\\"") + "\"";
+			LabLocFiles.DeleteLegacyFile(characterFolder, suffix);
 		}
 	}
 }

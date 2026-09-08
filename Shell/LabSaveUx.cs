@@ -1,5 +1,6 @@
 using System;
 using LokrAbilityLab.Editor;
+using LokrLab.Adventure;
 using LokrLab.Editor;
 using LokrLab.Editor.General;
 using LokrLab.Encounter;
@@ -14,11 +15,10 @@ namespace LokrLab.Shell
 {
 	/// <summary>Manual save chrome: dirty flag, Ctrl+S, title <c>*</c>, and save/discard/cancel on leave.</summary>
 	/// <remarks>
-	/// Animator pose/clip/rig edits, Ability form edits, Encounter payload edits, and (since
-	/// 2026-08-17) Character Properties field edits all set <see cref="ProjectSession.IsDirty"/>
-	/// instead of writing to disk immediately -- see
-	/// <c>CharacterProfileService.MarkDirtyAndRefresh</c>. <c>LabAliasesInspector</c> still writes
-	/// aliases.json through immediately and does not use this flag.
+	/// Animator pose/clip/rig edits, Ability form edits, Encounter/Adventure/Atlas payload edits,
+	/// Character Properties field edits, and (since 2026-08-25) alias-list edits all set
+	/// <see cref="ProjectSession.IsDirty"/> instead of writing to disk immediately -- see
+	/// <c>CharacterProfileService.MarkDirtyAndRefresh</c> and <c>LabAliasesDraft</c>.
 	/// </remarks>
 	internal static class LabSaveUx
 	{
@@ -51,6 +51,7 @@ namespace LokrLab.Shell
 			prompt = null;
 			promptBody = null;
 			pendingLeave = null;
+			LabAliasesDraft.DiscardAll();
 		}
 
 		/// <summary>Marks the open session dirty and refreshes the title and status <c>*</c>.</summary>
@@ -86,6 +87,13 @@ namespace LokrLab.Shell
 		}
 
 		/// <summary>Saves the open project the same way File → Save does. Returns false when the write fails.</summary>
+		/// <remarks>
+		/// Each payload-bearing session type needs its own branch here -- the fallthrough only clears
+		/// dirty. Atlas was missing that branch on first land, so File → Save left <c>atlas.json</c>
+		/// as the empty create-time write (see
+		/// <c>docs/issues/resolved/atlas-save-does-not-write-nodes.md</c>). Alias edits flush through
+		/// <see cref="LabAliasesDraft.FlushAll"/> on every successful path.
+		/// </remarks>
 		internal static bool TrySaveCurrent()
 		{
 			ProjectSession session = LokrLabApi.LokrLabApi.CurrentSession;
@@ -96,6 +104,7 @@ namespace LokrLab.Shell
 
 			if (session.ProjectTypeId == CharacterProjectType.Id)
 			{
+				LabAliasesDraft.FlushAll();
 				CharacterProfileService.PersistAndSync();
 				if (!RigEditorScene.IsRuntimeLive || string.IsNullOrEmpty(RigEditorScene.CurrentFolder))
 				{
@@ -124,10 +133,38 @@ namespace LokrLab.Shell
 					return false;
 				}
 
-				ClearDirty();
-				return true;
+				return FinishPayloadSave();
 			}
 
+			AdventureSession adventure = session as AdventureSession;
+			if (adventure != null)
+			{
+				if (!adventure.TrySave())
+				{
+					return false;
+				}
+
+				return FinishPayloadSave();
+			}
+
+			AtlasSession atlas = session as AtlasSession;
+			if (atlas != null)
+			{
+				if (!atlas.TrySave())
+				{
+					return false;
+				}
+
+				return FinishPayloadSave();
+			}
+
+			return FinishPayloadSave();
+		}
+
+		/// <summary>Writes pending aliases.json maps, then clears dirty.</summary>
+		private static bool FinishPayloadSave()
+		{
+			LabAliasesDraft.FlushAll();
 			ClearDirty();
 			return true;
 		}
@@ -241,6 +278,7 @@ namespace LokrLab.Shell
 
 		private static void OnPromptDiscard()
 		{
+			LabAliasesDraft.DiscardAll();
 			ProjectSession session = LokrLabApi.LokrLabApi.CurrentSession;
 			if (session != null && session.ProjectTypeId == CharacterProjectType.Id)
 			{

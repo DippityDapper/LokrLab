@@ -2,6 +2,7 @@ using HarmonyLib;
 using Ironhide.Legends;
 using Ironhide.Legends.View.Screens.Transition;
 using LokrLab;
+using LokrLab.Adventure;
 
 namespace LokrCharacterLab.Patches
 {
@@ -20,8 +21,17 @@ namespace LokrCharacterLab.Patches
 	internal static class EmbeddedFightEndHandlerPatch
 	{
 		/// <summary>Skips victory / defeat coroutines while the Lab is open.</summary>
+		/// <remarks>
+		/// Adventure Play lets the handler run so <c>RegisterFightResult</c> and next-encounter
+		/// logic still fire; the following <c>TransitionToNextScene</c> is redirected.
+		/// </remarks>
 		private static bool Prefix()
 		{
+			if (AdventurePlay.IsActive)
+			{
+				return true;
+			}
+
 			return !CharacterLabScene.IsOpen && !EmbeddedFightHost.IsActive;
 		}
 	}
@@ -31,8 +41,18 @@ namespace LokrCharacterLab.Patches
 	internal static class EmbeddedFightEndTransitionPatch
 	{
 		/// <summary>Skips the Single load so Close Lab (IsOpen already false) still works.</summary>
-		private static bool Prefix()
+		/// <remarks>
+		/// Adventure Play keeps the Lab open and needs map ↔ fight to succeed, so those
+		/// destinations are redirected to an additive embed instead of blocked outright.
+		/// </remarks>
+		private static bool Prefix(string theBundleId, string theNextScene)
 		{
+			if (AdventurePlay.IsActive)
+			{
+				AdventurePlay.HandleTransition(theBundleId, theNextScene);
+				return false;
+			}
+
 			return !CharacterLabScene.IsOpen;
 		}
 	}

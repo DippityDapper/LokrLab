@@ -129,7 +129,7 @@ namespace LokrAbilityLab.Editor
 				: text.Substring(0, valueStart + 1) + newId + text.Substring(valueEnd);
 		}
 
-		/// <summary>Writes localization_en_US.txt with SKILL_&lt;locStem&gt;_* strings for the ability itself, and COMBAT_MODIFIER_&lt;id&gt;_* for every modifier the body references.</summary>
+		/// <summary>Writes <c>localizations/en_US.txt</c> with SKILL_&lt;locStem&gt;_* strings for the ability itself, and COMBAT_MODIFIER_&lt;id&gt;_* for every modifier the body references.</summary>
 		/// <remarks>
 		/// Reads the merged runtime table (LocalizationManager.instance.DatabaseClone), not a
 		/// pure-vanilla Resources re-parse -- if another mod or an existing override already
@@ -184,7 +184,8 @@ namespace LokrAbilityLab.Editor
 				return;
 			}
 
-			File.WriteAllText(Path.Combine(destFolder, "localization_en_US.txt"), body.ToString());
+			Directory.CreateDirectory(LabLocFiles.FolderFor(destFolder));
+			File.WriteAllText(LabLocFiles.FilePath(destFolder, LabLocFiles.English), body.ToString());
 		}
 
 		/// <summary>Modifier id, and its current owning ability id if known, for every modifier this ability's body defines or references that already exists in the engine's global ability_modifiers table.</summary>

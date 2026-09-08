@@ -1,5 +1,4 @@
 using HarmonyLib;
-using LokrCharacterLab;
 using Tilemaps;
 using UnityEngine;
 using UnityEngine.Tilemaps;
@@ -10,15 +9,16 @@ namespace LokrLab.Encounter.Patches
 	/// <remarks>
 	/// <c>HexaTile.GetTileData</c> shows <c>errorSprite</c> (a 1-cell icon, often a red X)
 	/// when the cell has no matching neighbor mask — empty canvas or a different terrain
-	/// beside ice. Runs for Setup, Play, and Sandbox-loaded Encounter. Campaign fights
-	/// keep vanilla. Do not enable <c>showTerrain</c>.
+	/// beside ice. Runs for Setup, Play, Sandbox-loaded Encounter, Adventure Play, and a
+	/// campaign Lab substitution while <see cref="EncounterEnvironment.AuthoredFloorLive"/>.
+	/// Do not enable <c>showTerrain</c>.
 	/// </remarks>
 	[HarmonyPatch(typeof(HexaTile), nameof(HexaTile.GetTileData))]
 	internal static class EncounterHexaTileSpritePatch
 	{
 		private static void Postfix(HexaTile __instance, Vector3Int position, ITilemap tilemap, ref TileData tileData)
 		{
-			if (!EmbeddedFightHost.IsActive || !EmbeddedFightHost.EncounterOwnsEmbed)
+			if (!EncounterEnvironment.ShouldCorrectAuthoredTiles())
 			{
 				return;
 			}

@@ -14,11 +14,11 @@ Off = Hero (`roster.json`, `AddHeroDefinition`). On = EnemySummon (no roster, `A
 
 ## character.general.Name
 Name
-English display (`UNIT_<id>_NAME_0001`). Blank Name fails readiness. Other locales are Localization.
+English display (`UNIT_<id>_NAME_0001`). Blank Name fails readiness. The small locale chip in the field's bottom-right corner swaps this box to any other language's own translation (empty if none authored yet) — Load once from that locale's own value, type it, swap back to `en_US` to compare.
 
 ## character.general.Description
 Description
-English flavor text (`UNIT_<NameStem>_LORE` in the hero room). Commits when the field loses focus — Enter inserts a newline. Close Lab and Reload in Game flush it so campaign lore updates without a restart.
+English flavor text (`UNIT_<NameStem>_LORE` in the hero room). Commits when the field loses focus — Enter inserts a newline. Close Lab and Reload in Game flush it so campaign lore updates without a restart. Same locale chip as Name.
 
 ## character.roster.Tier
 Legend (roster)
@@ -147,14 +147,6 @@ Combat-event key inside that group (`useSkill`, `death`, `walk`, …). Distinct 
 ## character.sound.Clip
 Sound clip
 Clip name played for that event.
-
-## character.localization.Name
-Locale name
-Per-locale override. English is General, not a row here.
-
-## character.localization.Description
-Locale description
-Per-locale override. English is General, not a row here.
 
 ## character.portraits.MINI
 MINI portrait

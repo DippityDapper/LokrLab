@@ -125,7 +125,7 @@ namespace LokrLab.Editor
 				return;
 			}
 
-			EncounterSandbox.Arm(file, heroUnitId, level, showDebugPanel: true);
+			EncounterSandbox.Arm(file, heroUnitId, level, showDebugPanel: true, folderPath: picked.FolderPath);
 			LokrCharacterLabPlugin.Log.LogInfo(
 				"Sandbox: loading Encounter '" + picked.DisplayName + "' with '" + heroUnitId
 				+ "' at level " + level + ".");

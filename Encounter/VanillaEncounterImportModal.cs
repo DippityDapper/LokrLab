@@ -59,7 +59,7 @@ namespace LokrLab.Encounter
 			modal.Add(content);
 
 			UiLabel explainer = UiLabel.Create(content.ContentTransform,
-				"Read-only import spike. Picking a room reconstructs its combatants and impassable hexes into a brand-new Lab Encounter project -- vanilla is never touched. Lua, cinematics, and quest-gated variants are not imported; see the log for the full loss-list report.",
+				"Read-only import. Picking a room reconstructs its combatants, hexes, and CheckCanSpawn gates (named Variants) into a brand-new Lab Encounter project -- vanilla is never touched. Lua is not imported; see the log for the full loss-list report.",
 				theme, 12, TextAnchor.UpperLeft);
 			content.Add(explainer.FixedHeight(56f));
 			LabHoverInfo.Bind(explainer.GameObject, "encounter.vanilla.Import");

@@ -87,68 +87,96 @@ namespace LokrLab.Encounter
 
 			foreach (KeyValuePair<string, List<PocketMember>> pocket in parkedPockets)
 			{
-				List<PocketMember> members = pocket.Value;
-				if (members == null)
+				List<HashSet<HexPos>> directRegions = null;
+				if (pocketRegions != null)
 				{
-					continue;
+					pocketRegions.TryGetValue(pocket.Key, out directRegions);
 				}
 
-				List<HashSet<HexPos>> directRegions;
-				if (pocketRegions != null && pocketRegions.TryGetValue(pocket.Key, out directRegions) && directRegions != null)
+				HexPos starter;
+				if (TryStarterHex(goodHexes, pocket.Value, directRegions, out starter))
 				{
-					for (int r = 0; r < directRegions.Count; r++)
-					{
-						HashSet<HexPos> region = directRegions[r];
-						if (region == null)
-						{
-							continue;
-						}
-
-						for (int g = 0; g < goodHexes.Count; g++)
-						{
-							if (region.Contains(goodHexes[g]))
-							{
-								aggro.Add(pocket.Key);
-								break;
-							}
-						}
-
-						if (aggro.Contains(pocket.Key))
-						{
-							break;
-						}
-					}
+					aggro.Add(pocket.Key);
 				}
+			}
 
-				for (int m = 0; m < members.Count && !aggro.Contains(pocket.Key); m++)
+			return aggro;
+		}
+
+		/// <summary>
+		/// First GoodSide hex (catalog / list order) that would wake this pocket: a pocket-targeted
+		/// trigger region, then a member region, then a member radius. False when nothing matches.
+		/// </summary>
+		/// <remarks>
+		/// Encounter Creator Phase 29: that hex is the <c>trigger</c> cinematic actor. Same scan
+		/// order as <see cref="PocketsToAggro"/> so the starter is the unit that actually woke it.
+		/// </remarks>
+		internal static bool TryStarterHex(
+			IReadOnlyList<HexPos> goodHexes,
+			IReadOnlyList<PocketMember> members,
+			IReadOnlyList<HashSet<HexPos>> pocketRegions,
+			out HexPos starter)
+		{
+			starter = default;
+			if (goodHexes == null || goodHexes.Count == 0)
+			{
+				return false;
+			}
+
+			if (pocketRegions != null)
+			{
+				for (int r = 0; r < pocketRegions.Count; r++)
 				{
-					PocketMember member = members[m];
-					if (member.Region != null)
+					HashSet<HexPos> region = pocketRegions[r];
+					if (region == null)
 					{
-						for (int g = 0; g < goodHexes.Count; g++)
-						{
-							if (member.Region.Contains(goodHexes[g]))
-							{
-								aggro.Add(pocket.Key);
-								break;
-							}
-						}
-
 						continue;
 					}
 
 					for (int g = 0; g < goodHexes.Count; g++)
 					{
-						if (HexPos.Distance(member.Hex, goodHexes[g]) <= member.Radius)
+						if (region.Contains(goodHexes[g]))
 						{
-							aggro.Add(pocket.Key);
-							break;
+							starter = goodHexes[g];
+							return true;
 						}
 					}
 				}
 			}
 
-			return aggro;
+			if (members == null)
+			{
+				return false;
+			}
+
+			for (int m = 0; m < members.Count; m++)
+			{
+				PocketMember member = members[m];
+				if (member.Region != null)
+				{
+					for (int g = 0; g < goodHexes.Count; g++)
+					{
+						if (member.Region.Contains(goodHexes[g]))
+						{
+							starter = goodHexes[g];
+							return true;
+						}
+					}
+
+					continue;
+				}
+
+				for (int g = 0; g < goodHexes.Count; g++)
+				{
+					if (HexPos.Distance(member.Hex, goodHexes[g]) <= member.Radius)
+					{
+						starter = goodHexes[g];
+						return true;
+					}
+				}
+			}
+
+			return false;
 		}
 	}
 }

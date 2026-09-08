@@ -3,10 +3,13 @@ using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
 using HarmonyLib;
+using Ironhide.Localization;
 using LokrAbilityLab;
 using LokrAbilityLab.Projects;
 using LokrCharacterLab;
 using LokrCharacterLoader;
+using LokrLab.Adventure;
+using LokrLab.Adventure.Patches;
 using LokrLab.Encounter;
 using LokrLab.Projects;
 using LokrLabApi;
@@ -35,7 +38,7 @@ namespace LokrLab
 		/// <summary>This plugin's display name, shown in BepInEx logs/UI.</summary>
 		public const string Name = "LoKR Lab";
 		/// <summary>This plugin's version, reported to BepInEx.</summary>
-		public const string Version = "0.12.116";
+		public const string Version = "0.12.274";
 
 		/// <summary>This plugin's shared logger.</summary>
 		internal static ManualLogSource Log;
@@ -68,6 +71,9 @@ namespace LokrLab
 			harmony = new Harmony(Guid);
 			harmony.PatchAll();
 
+			SyncRegisteredLanguages();
+			LabLocFiles.SetCurrentGameLanguageSuffixResolver(ResolveCurrentGameLanguageSuffix);
+
 			EmbeddedSceneHost.BindStatic();
 			CharacterLabScene.BindLabApiNavigation();
 			ModMenuRegistration.Register();
@@ -87,12 +93,32 @@ namespace LokrLab
 			AbilityLibraryProjectType.Register();
 			AbilityPlaceholders.InstallIntoMods();
 			EncounterProjectType.Register();
+			AdventureProjectType.Register();
+			AtlasProjectType.Register();
+			LokrLab.Adventure.Patches.AtlasPolaroidInjector.Register();
 
 			SceneManager.sceneLoaded += OnSceneLoaded;
 
 			Log.LogInfo(string.Format(
-				"{0} v{1} loaded — {2} method(s) patched. Suite (host + Character + Ability + Encounter) ready.",
+				"{0} v{1} loaded — {2} method(s) patched. Suite (host + Character + Ability + Encounter + Adventure) ready.",
 				Name, Version, harmony.GetPatchedMethods().Count()));
+		}
+
+		/// <summary>Bridges every language registered via <see cref="CharacterAPI.RegisterLanguage"/> (e.g. Ukrainian) into <see cref="LabLocFiles.AllSuffixes"/>, so Lab loc-aware fields' locale chips offer it too.</summary>
+		/// <remarks>LabLocFiles has no Unity/Ironhide dependency of its own (it is exercised by Unity-free xUnit tests), so it cannot call CharacterAPI directly -- this one-time sync at startup is the bridge. LokrLabPlugin depends on LokrCharacterLoaderPlugin, so every language that assembly's own boot-time file scan (or another plugin's Awake, if it also depends on LokrCharacterLoader) has registered by this point is already present.</remarks>
+		private static void SyncRegisteredLanguages()
+		{
+			foreach (LanguageDefinition definition in CharacterAPI.GetRegisteredLanguages())
+			{
+				LabLocFiles.RegisterExtraSuffix(definition.Suffix);
+			}
+		}
+
+		/// <summary>Resolves the currently active in-game language to its locale suffix, for <see cref="LabLocFiles.CurrentDefault"/> -- so a newly-opened Lab field's chip starts on whichever language the player is currently viewing the game in, not always English.</summary>
+		private static string ResolveCurrentGameLanguageSuffix()
+		{
+			LocalizationManager instance = LocalizationManager.instance;
+			return instance != null && CharacterAPI.TryGetLanguageSuffix(instance.currLanguageCode, out string suffix) ? suffix : null;
 		}
 
 		/// <summary>Unsubscribes scene and lab-scene handlers.</summary>
@@ -103,6 +129,7 @@ namespace LokrLab
 			LokrLabApi.LokrLabApi.LabClosing -= CharacterLabHooks.OnLabClosing;
 			LokrLabApi.LokrLabApi.ShellShown -= CharacterLabHooks.OnShellShown;
 			LokrLabApi.LokrLabApi.ScreenShown -= CharacterLabHooks.OnScreenShown;
+			AdventurePlay.Stop();
 		}
 
 		/// <summary>Binds an additive embed, or force-closes the lab / overlay if a Single load destroyed it.</summary>

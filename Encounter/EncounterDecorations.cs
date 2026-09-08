@@ -3,6 +3,7 @@ using Ironhide.Battlechest.Common.Game.Gameboard;
 using Ironhide.Battlechest.Common.Hexes;
 using Ironhide.Legends.Model.Game;
 using Ironhide.Legends.Model.Game.Units;
+using UnityEngine;
 
 namespace LokrLab.Encounter
 {
@@ -27,9 +28,21 @@ namespace LokrLab.Encounter
 			Stage stage = Stage.instance;
 			foreach (KeyValuePair<string, Unit> pair in spawnedById)
 			{
-				if (pair.Value != null && stage != null)
+				Unit unit = pair.Value;
+				if (unit == null)
 				{
-					stage.RemoveUnit(pair.Value);
+					continue;
+				}
+
+				if (stage != null)
+				{
+					stage.RemoveUnit(unit);
+				}
+
+				if (unit.unitView != null)
+				{
+					UnityEngine.Object.Destroy(unit.unitView.gameObject);
+					unit.unitView = null;
 				}
 			}
 
@@ -37,7 +50,7 @@ namespace LokrLab.Encounter
 		}
 
 		/// <summary>Rebuilds every placed decoration on the current Stage board.</summary>
-		internal static void Apply(EncounterFileModel file)
+		internal static void Apply(EncounterFileModel file, EncounterSpawnEval eval = null)
 		{
 			Clear();
 			if (file == null || file.Decorations == null)
@@ -51,10 +64,12 @@ namespace LokrLab.Encounter
 				return;
 			}
 
+			HashSet<string> allowed = EncounterVariantRules.ResolveDecorationIds(file, eval);
 			for (int i = 0; i < file.Decorations.Count; i++)
 			{
 				EncounterDecorationModel decoration = file.Decorations[i];
-				if (decoration == null || !EncounterDecorationRules.HasPlacement(decoration))
+				if (decoration == null || !EncounterDecorationRules.HasPlacement(decoration)
+					|| !allowed.Contains(decoration.Id))
 				{
 					continue;
 				}
@@ -112,6 +127,16 @@ namespace LokrLab.Encounter
 			unit.states.Enable("NON_TARGETABLE");
 			unit.states.Enable("NOT_IN_INITIATIVE_BAR");
 			unit.states.Enable("IS_CINEMATIC");
+			EncounterSpawnConfig.Apply(unit, decoration.ForcedStates, decoration.InitiativeModifierCircumstance);
+			if (unit.unitView != null)
+			{
+				EncounterCinematicTags.Apply(unit.unitView.gameObject, decoration.CinematicId, decoration.CinematicIds, isUnit: true);
+			}
+			else if (!string.IsNullOrEmpty(decoration.CinematicId) || !string.IsNullOrEmpty(decoration.CinematicIds))
+			{
+				LokrLabPlugin.Log.LogWarning("EncounterDecorations: '" + decoration.Id + "' has no unitView yet; cinematic tag skipped.");
+			}
+
 			return unit;
 		}
 	}

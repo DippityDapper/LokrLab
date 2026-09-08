@@ -118,6 +118,29 @@ by reading decompiled source rather than guessed.
   Encounter Show board or Sandbox, or a Character Sandbox-loaded Encounter. Campaign fights stay vanilla. Do not enable
   `TilemapHack`. Floor stamps clone a `HexaTile` already on the map so
   neighbor-masked `terrainData` stays valid.
+- **`EncounterDefinition.CheckCanSpawn`** — campaign override spawn
+  reads the same live axes: `EncounterManager.IsInQuest`,
+  `MapManager.DarknessLevel`, and
+  `EncounterManager.QuestStatus.context.GetObject(key)` (a
+  `SerializableAbilityContext`, not a string dictionary). See
+  [`campaign-override-quest-gated-enemies-missing.md`](../../docs/issues/unresolved/campaign-override-quest-gated-enemies-missing.md).
+- **`SaveGameManager.SLOTIDX` / `SetActiveSlot`** — Adventure Play switches
+  onto slot 99 before `CreateNewAdventure` so `DeleteRun(triggerSave: true)`
+  cannot write the player's slot. Restore reloads a pre-Play
+  `CreateSaveGame` snapshot. See
+  [`adventure-creator.md`](../../docs/roadmaps/started/adventure-creator.md)
+  Phase 4.
+- **`TransitionSceneComponent.TransitionToNextScene`** — blocked while the
+  Lab is open except during Adventure Play, which classifies the
+  destination (map/fight/comic stay in the hole; victory/defeat reload
+  the map; anything else stops Play).
+- **`MapNodesHelper.PrepareNodes`** — Adventure authored maps prefix this
+  to replace the host prefab's nodes/connections with Lab-authored
+  positions and roads (straight or Hermite-curved), then let vanilla bake paths. v1
+  reused-prefab projects skip the prefix. The rewrite is keyed off the
+  live map (`NewMapManagerComponent.map`) plus either embedded Play's
+  open session or `GameManager.CurrentAdventure` for a real polaroid
+  start ([`atlas-polaroid-starts-empty-forest.md`](../../docs/issues/resolved/atlas-polaroid-starts-empty-forest.md)).
 
 ## Neighboring plugins
 

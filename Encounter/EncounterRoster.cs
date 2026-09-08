@@ -6,6 +6,7 @@ using Ironhide.Battlechest.Common.Game.Gameboard;
 using Ironhide.Battlechest.Common.Hexes;
 using Ironhide.Legends.Model.Game;
 using Ironhide.Legends.Model.Game.Units;
+using Ironhide.Legends.Utils;
 using Ironhide.Legends.View.Game.Units;
 using LokrLab.Editor;
 
@@ -60,6 +61,18 @@ namespace LokrLab.Encounter
 		/// <paramref name="firstGoodLevelOverride"/> is the Sandbox Level dropdown: it ranks the
 		/// first GoodSide hero for this run without writing the combatant's saved Level. Setup
 		/// omits it so preview keeps the authored rank.
+		///
+		/// After each combatant spawns, a live fight (not <see cref="EncounterEdit.IsArmed"/>'s
+		/// frozen preview) re-blocks its hex via
+		/// <c>DynamicGridObstacle2D.UpdateUnitObstacleStatus</c>. <c>ApplyAuthoredBoard</c> (called
+		/// above) already stamped every occupied hex <c>isPassable = true</c> for the frozen
+		/// preview's own visuals -- correct there, since nothing moves and there is no real
+		/// pathing to block. Confirmed 2026-08-19: without the re-block, a live fight let units walk
+		/// straight through each other until the affected unit moved once. See
+		/// <see cref="EncounterCampaignSubstitution.ResyncHexGridItems"/>'s own remarks for the full
+		/// root cause (<c>StampOccupiedWalkable</c> unconditionally unblocking occupied hexes, which
+		/// only vanilla's own <c>SetUnitsObstacleStatus</c> -- never called for this Lab-driven spawn
+		/// path -- would otherwise undo).
 		/// </remarks>
 		internal static void Spawn(
 			Stage stage,
@@ -67,7 +80,8 @@ namespace LokrLab.Encounter
 			IDictionary<string, Unit> spawnedById = null,
 			string fillUnitId = null,
 			int fillLevel = 1,
-			int? firstGoodLevelOverride = null)
+			int? firstGoodLevelOverride = null,
+			EncounterSpawnEval eval = null)
 		{
 			if (stage == null || file == null || file.Combatants == null || stage.board == null)
 			{
@@ -75,10 +89,10 @@ namespace LokrLab.Encounter
 			}
 
 			lastSpawned = new Dictionary<string, Unit>(StringComparer.Ordinal);
-			EncounterEdit.ApplyAuthoredBoard(stage, file);
-			EncounterTiles.ApplyAuthoredTiles(file);
-			EncounterProps.Apply(file);
-			EncounterDecorations.Apply(file);
+			EncounterCinematicActors.Clear();
+			EncounterEnvironment.Apply(stage, file);
+			HashSet<string> allowedCombatants = EncounterVariantRules.ResolveCombatantIds(file, eval);
+			EncounterDecorations.Apply(file, eval);
 			EncounterCombatantModel firstGood = EncounterPlayRules.FirstGoodSide(file);
 			HashSet<string> occupied = new HashSet<string>(StringComparer.Ordinal);
 			int goodUnset = 0;
@@ -96,19 +110,22 @@ namespace LokrLab.Encounter
 						continue;
 					}
 
+					bool isSpawnPoint = string.Equals(
+						combatant.Source, EncounterFileModel.SourceSpawn, StringComparison.Ordinal);
+					if (!isSpawnPoint && !allowedCombatants.Contains(combatant.Id))
+					{
+						continue;
+					}
+
 					bool placed = EncounterPlacementRules.HasPlacement(combatant);
 					if (placed != placedPass)
 					{
 						continue;
 					}
 
-					bool isSpawnPoint = string.Equals(
-						combatant.Source, EncounterFileModel.SourceSpawn, StringComparison.Ordinal);
 					bool fillsThisRow = isSpawnPoint && !fillConsumed;
 					if (isSpawnPoint && !fillsThisRow)
 					{
-						// No fill available (standalone Play) or already used on an earlier spawn
-						// point — an intentionally empty slot, not an error, so no warning.
 						continue;
 					}
 
@@ -153,9 +170,25 @@ namespace LokrLab.Encounter
 					if (unit != null)
 					{
 						unit.isAI = !good;
+						if (!EncounterEdit.IsArmed && MonoSingleton<DynamicGridObstacle2D>.IsInstanceValid)
+						{
+							MonoSingleton<DynamicGridObstacle2D>.Instance.UpdateUnitObstacleStatus(unit, false);
+						}
+
+						EncounterSpawnConfig.Apply(unit, combatant.ForcedStates, combatant.InitiativeModifierCircumstance);
+						if (unit.unitView != null)
+						{
+							EncounterCinematicTags.Apply(unit.unitView.gameObject, combatant.CinematicId, combatant.CinematicIds, isUnit: true);
+						}
+						else if (!string.IsNullOrEmpty(combatant.CinematicId) || !string.IsNullOrEmpty(combatant.CinematicIds))
+						{
+							LokrLabPlugin.Log.LogWarning("EncounterRoster: '" + combatant.Id + "' has no unitView yet; cinematic tag skipped.");
+						}
+
 						if (!string.IsNullOrEmpty(combatant.Id))
 						{
 							lastSpawned[combatant.Id] = unit;
+							EncounterCinematicActors.Publish(combatant.Id, unit);
 							if (spawnedById != null)
 							{
 								spawnedById[combatant.Id] = unit;
@@ -172,16 +205,37 @@ namespace LokrLab.Encounter
 
 			if (file.Exploration && EncounterSandbox.IsArmed)
 			{
-				BeginExploration(file);
+				BeginExploration(file, lastSpawned);
+			}
+
+			if (EncounterSandbox.IsArmed || EncounterEdit.IsArmed)
+			{
+				string folder = EncounterSandbox.IsArmed
+					? EncounterSandbox.FolderPath
+					: EncounterEdit.FolderPath;
+				EncounterMusic.Arm(file, folder);
+				EncounterCinematic.Arm(file);
 			}
 		}
 
 		/// <summary>
 		/// Parks every BadSide unit and groups them into pockets by <c>Pocket</c> (or a solo pocket per
-		/// id). Live Encounter fight (Play or Sandbox Load Encounter) only — Setup preview keeps
-		/// today's behavior (turns are already frozen there).
+		/// id). Live Encounter fight only — Setup preview keeps today's behavior (turns are already
+		/// frozen there).
 		/// </summary>
-		private static void BeginExploration(EncounterFileModel file)
+		/// <remarks>
+		/// Takes <paramref name="spawnedById"/> explicitly (not the private <see cref="lastSpawned"/>
+		/// field) so <c>EncounterCampaignSubstitution</c> -- Adventure Play's own, separate
+		/// combatant-spawn path for a Lab-authored quest's substituted Lab Encounter -- can reuse this
+		/// exact logic instead of duplicating it. See
+		/// docs/issues/unresolved/adventure-quest-lab-encounter-exploration-never-starts.md.
+		///
+		/// A combatant already <c>NOT_IN_INITIATIVE_BAR</c> before this runs was excluded by its own
+		/// <c>UnitDefinition</c> (dummy / hazard / trap kinds ship that state, plus
+		/// <c>NON_TARGETABLE</c>, baked in) -- left exactly as authored, never tracked or woken as an
+		/// exploration pocket member.
+		/// </remarks>
+		internal static void BeginExploration(EncounterFileModel file, Dictionary<string, Unit> spawnedById)
 		{
 			Dictionary<string, List<EncounterExploration.Member>> pocketMap = EncounterExploration.NewPocketMap();
 			for (int i = 0; i < file.Combatants.Count; i++)
@@ -190,16 +244,13 @@ namespace LokrLab.Encounter
 				Unit unit;
 				if (combatant == null
 					|| !string.Equals(combatant.Side, EncounterFileModel.BadSide, StringComparison.Ordinal)
-					|| !lastSpawned.TryGetValue(combatant.Id, out unit) || unit == null)
+					|| spawnedById == null || !spawnedById.TryGetValue(combatant.Id, out unit) || unit == null)
 				{
 					continue;
 				}
 
 				if (unit.states.IsOn("NOT_IN_INITIATIVE_BAR"))
 				{
-					// Already excluded by its own UnitDefinition (dummy / hazard / trap kinds ship
-					// with NOT_IN_INITIATIVE_BAR + NON_TARGETABLE baked into "states"). Leave it
-					// exactly as authored — do not track or wake it as an exploration pocket member.
 					continue;
 				}
 
@@ -288,6 +339,7 @@ namespace LokrLab.Encounter
 		}
 
 		/// <summary>Spawns one placed combatant onto the live Stage. Null when the definition or hex is missing.</summary>
+		/// <remarks>Hero spawn points never spawn a unit on their own -- see <see cref="EncounterEdit.SpawnPreviewCombatant"/>.</remarks>
 		internal static Unit TrySpawnOne(Stage stage, EncounterFileModel file, EncounterCombatantModel combatant)
 		{
 			if (stage == null || file == null || combatant == null || stage.board == null
@@ -298,7 +350,6 @@ namespace LokrLab.Encounter
 
 			if (string.Equals(combatant.Source, EncounterFileModel.SourceSpawn, StringComparison.Ordinal))
 			{
-				// Hero spawn points never spawn a unit on their own — see EncounterEdit.SpawnPreviewCombatant.
 				return null;
 			}
 

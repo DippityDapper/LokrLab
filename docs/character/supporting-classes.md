@@ -421,7 +421,7 @@ undo StartFight LookAt), not on later `FightStartTurn` — that snap-back
 is [`sandbox-encounter-units-snap-to-authored-facing.md`](../../docs/issues/resolved/sandbox-encounter-units-snap-to-authored-facing.md).
 Encounter Sandbox skips vanilla fight-camera autofocus
 (`EncounterCamera.SuppressFightAutofocus`) until hole-space targeting
-is rewritten — [`sandbox-encounter-camera-autofocus-wrong.md`](../../docs/issues/unresolved/sandbox-encounter-camera-autofocus-wrong.md).
+is rewritten — [`sandbox-encounter-camera-autofocus-wrong.md`](../../docs/issues/resolved/sandbox-encounter-camera-autofocus-wrong.md).
 `FightStartTurn` is raised at the end of the *current* unit's
 `StartUserInteraction`, so after an AI turn it does not run for the
 player. `EmbeddedFightStagePatch` postfixes `Stage.TurnStarted` and
@@ -447,7 +447,10 @@ workspace uses this path.
 ## `Shell/NodeTreePanel.cs`
 
 Logical project tree from the open type's contributors. Writes
-`EditorSelection` on click. `SelectById` / `FindIdByDisplayName` are the
+`EditorSelection` on click. Opens with contributor roots expanded and
+nested folders collapsed (Character, Ability, Encounter). Rebuilds
+restore expand state by node id; `SelectById` expands ancestors so a
+nested pick is visible. `SelectById` / `FindIdByDisplayName` are the
 hooks File Tree uses to jump to a matching row.
 
 ## `Shell/FileTreePanel.cs`

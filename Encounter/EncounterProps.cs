@@ -188,7 +188,9 @@ namespace LokrLab.Encounter
 				: Object.Instantiate(prefab);
 			instance.name = prop.PrefabName;
 			instance.transform.position = position;
+			instance.transform.localEulerAngles = new Vector3(prop.RotX, prop.RotY, prop.RotZ);
 			ApplyFlip(instance, prop);
+			EncounterCinematicTags.Apply(instance, prop.CinematicId, prop.CinematicIds, isUnit: false);
 			return instance;
 		}
 

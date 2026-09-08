@@ -51,6 +51,16 @@ namespace LokrLab.Editor
 
 		/// <summary>Shows the named category and hides the others. Accepts a registry Name or DisplayLabel.</summary>
 		/// <returns>True when a matching section was shown.</returns>
+		/// <remarks>
+		/// Refreshes the category from CharacterSession.Profile right before showing it, rather
+		/// than trusting an earlier RefreshAll to have already reached it. HomeWorkstationScene's
+		/// own post-load refresh (RefreshCurrentCharacterPanels) is a no-op here until this host has
+		/// been built at least once (IsLive() false before the first-ever category click in a lab
+		/// session) -- switching characters (Home's recent-characters list) before that first click,
+		/// or before this host catches up, otherwise leaves whatever was built showing stale or
+		/// blank text with nothing left to correct it once the user does look. A per-Show refresh
+		/// makes every category's own display correct independent of that build/load ordering.
+		/// </remarks>
 		internal static bool Show(string name)
 		{
 			if (!IsLive())
@@ -66,6 +76,7 @@ namespace LokrLab.Editor
 			}
 
 			currentCategory = key;
+			RefreshCategory(key, CharacterSession.Profile);
 			root.GameObject.SetActive(true);
 			foreach (KeyValuePair<string, UiElement> section in sections)
 			{
@@ -73,6 +84,19 @@ namespace LokrLab.Editor
 			}
 
 			return true;
+		}
+
+		/// <summary>Refreshes one registered category by name, or no-ops if unknown.</summary>
+		private static void RefreshCategory(string key, CharacterProfile profile)
+		{
+			foreach (PropertiesCategoryRegistry.CategoryEntry category in PropertiesCategoryRegistry.Categories)
+			{
+				if (category.Name == key)
+				{
+					category.Refresh(profile);
+					return;
+				}
+			}
 		}
 
 		/// <summary>Maps a Node Tree payload or display label onto a registered category Name.</summary>

@@ -102,6 +102,8 @@ namespace LokrCharacterLab.Patches
 			}
 
 			EncounterExploration.Tick(stage);
+			EncounterMusic.Tick(stage);
+			EncounterCinematic.Tick(stage);
 
 			if (stage.turnActionController == null)
 			{
@@ -190,6 +192,23 @@ namespace LokrCharacterLab.Patches
 
 				return __instance.initiativePositions[0] != null
 					&& __instance.initiativePositions[0].portrait != null;
+			}
+		}
+
+		[HarmonyPatch(typeof(InitiativeBar), "FightStartedEventHandler", new[] { typeof(FightStartedEvent) })]
+		private static class FightStartedEventHandlerPatch
+		{
+			private static bool Prefix(InitiativeBar __instance)
+			{
+				if (!EmbeddedFightHost.IsActive)
+				{
+					return true;
+				}
+
+				int count = __instance != null && __instance.portraits != null
+					? __instance.portraits.Count
+					: 0;
+				return !EncounterEditRules.ShouldSkipInitiativeLayout(count);
 			}
 		}
 

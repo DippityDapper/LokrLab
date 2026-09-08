@@ -40,28 +40,25 @@ namespace LokrLab.Encounter
 				return "Hex is not walkable.";
 			}
 
-			if (file == null || file.Combatants == null)
+			string other = EncounterPlacementRules.DuplicateHexId(file, combatant, col, row);
+			if (other != null)
 			{
-				return null;
-			}
-
-			for (int i = 0; i < file.Combatants.Count; i++)
-			{
-				EncounterCombatantModel other = file.Combatants[i];
-				if (other == null || other == combatant
-					|| string.Equals(other.Id, combatant.Id, StringComparison.Ordinal)
-					|| !EncounterPlacementRules.HasPlacement(other))
-				{
-					continue;
-				}
-
-				if (other.Col.Value == col && other.Row.Value == row)
-				{
-					return "Combatant '" + other.Id + "' already uses hex (" + col + ", " + row + ").";
-				}
+				return "Combatant '" + other + "' already uses hex (" + col + ", " + row + ").";
 			}
 
 			return null;
+		}
+
+		/// <summary>True when initiative layout must not index <c>portraits[0]</c> or <c>initiativePositions[0]</c>.</summary>
+		/// <remarks>
+		/// Setup skips <c>AddUnitView</c> so the preview has no portraits. Units can still be on
+		/// initiative, so <c>CreateInitiativePositions</c> then
+		/// <c>InitializeInitiativeBarIconPositions</c> both throw on <c>FightStartedEvent</c> and
+		/// abort the rest of <c>Stage.StartFight</c>. Skip the whole fight-started handler instead.
+		/// </remarks>
+		internal static bool ShouldSkipInitiativeLayout(int portraitCount)
+		{
+			return portraitCount <= 0;
 		}
 	}
 }

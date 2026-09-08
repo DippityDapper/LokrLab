@@ -108,6 +108,66 @@ namespace LokrLab
 			return "UNIT_" + uniqueId + "_LORE";
 		}
 
+		/// <summary>Ability tooltip loc key for a skill's display name. Stem is the ability's LocalizationId (or its own id when blank).</summary>
+		internal static string SkillNameLocKey(string locStem)
+		{
+			return "SKILL_" + locStem + "_NAME";
+		}
+
+		/// <summary>Ability tooltip loc key for a skill's short description.</summary>
+		internal static string SkillDescriptionLocKey(string locStem)
+		{
+			return "SKILL_" + locStem + "_DESCRIPTION";
+		}
+
+		/// <summary>Ability tooltip loc key for the stat-line template appended under the description (supports <c>{var}</c>/<c>{icon#name}</c> tokens).</summary>
+		internal static string SkillDescriptionDataLocKey(string locStem)
+		{
+			return "SKILL_" + locStem + "_DESCRIPTION_DATA";
+		}
+
+		/// <summary>Ability tooltip loc key for optional epic-rank extra text.</summary>
+		internal static string SkillDescriptionEpicLocKey(string locStem)
+		{
+			return "SKILL_" + locStem + "_DESCRIPTION_EPIC";
+		}
+
+		/// <summary>Ability tooltip loc key for an optional footnote.</summary>
+		internal static string SkillDescriptionExtraLocKey(string locStem)
+		{
+			return "SKILL_" + locStem + "_DESCRIPTION_EXTRA";
+		}
+
+		/// <summary>Combat buff-tooltip loc key for a modifier's title.</summary>
+		internal static string ModifierTitleLocKey(string modifierId)
+		{
+			return "COMBAT_MODIFIER_" + modifierId + "_TITLE";
+		}
+
+		/// <summary>Combat buff-tooltip loc key for a modifier's description.</summary>
+		internal static string ModifierDescriptionLocKey(string modifierId)
+		{
+			return "COMBAT_MODIFIER_" + modifierId + "_DESCRIPTION";
+		}
+
+		/// <summary>Loc key for one cinematic <c>comment</c> step's speech-balloon text, keyed off that step's own randomly-minted <c>CommentId</c> (not its position in the step tree, which reordering/nesting would otherwise orphan).</summary>
+		internal static string EncounterCommentLocKey(string commentId)
+		{
+			return "ENCOUNTER_COMMENT_" + commentId + "_TEXT";
+		}
+
+		/// <summary>Atlas polaroid loc key for an adventure's brief title (<c>UIAdventureBrief.Show</c> reads this directly).</summary>
+		internal static string AdventureBriefTitleLocKey(string adventureId)
+		{
+			return "ADVENTURE_BRIEF_" + adventureId + "_TITLE";
+		}
+
+		/// <summary>Atlas polaroid loc key for an adventure's brief description.</summary>
+		internal static string AdventureBriefDescriptionLocKey(string adventureId)
+		{
+			return "ADVENTURE_BRIEF_" + adventureId + "_DESCRIPTION";
+		}
+
 		/// <summary>True when ability KV looks like the Official Pack extra-quote / spaced-key corruption.</summary>
 		internal static bool LooksLikeCorruptAbilityKv(string text)
 		{

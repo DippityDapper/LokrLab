@@ -1,5 +1,6 @@
 using Ironhide.Legends.View.Paralax;
 using LokrCharacterLab;
+using LokrLab.Adventure;
 using UnityEngine;
 
 namespace LokrLab.Encounter
@@ -16,9 +17,17 @@ namespace LokrLab.Encounter
 	internal static class EncounterForeground
 	{
 		/// <summary>Deactivates the Paralax root and each layer GameObject.</summary>
+		/// <remarks>
+		/// Also runs for <see cref="AdventurePlay"/> (2026-08-19): a Lab-Encounter-substituted
+		/// quest fight is hosted on <c>fighttesterempty</c> through the same kind of unclamped
+		/// embed camera Sandbox uses, via <c>EmbeddedSceneHost</c> -- the stale Paralax foreground
+		/// baked into that template is wrong there for the same reason it is in Sandbox, but
+		/// <see cref="EmbeddedFightHost.IsActive"/> alone never becomes true for Adventure Play (a
+		/// real vanilla combat load, not an <c>EmbeddedFightHost</c> request).
+		/// </remarks>
 		internal static void Hide()
 		{
-			if (!EmbeddedFightHost.IsActive)
+			if (!EmbeddedFightHost.IsActive && !AdventurePlay.IsActive)
 			{
 				return;
 			}

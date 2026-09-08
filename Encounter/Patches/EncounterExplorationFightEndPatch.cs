@@ -1,7 +1,6 @@
 using HarmonyLib;
 using Ironhide.Legends.Model.Game;
 using Ironhide.Legends.Model.Game.Units;
-using LokrCharacterLab;
 
 namespace LokrLab.Encounter.Patches
 {
@@ -18,6 +17,13 @@ namespace LokrLab.Encounter.Patches
 	/// living-GoodSide filter as vanilla (DEAD, summons, NO_CHECK_END_FIGHT, and parked-unless-
 	/// PREVENT_END_FIGHT do not count), so a dead hero still ends the fight. Once no
 	/// exploration-tracked unit is alive-and-parked, this patch is a no-op.
+	///
+	/// Gated only on <see cref="EncounterExploration.HasLivingParkedMembers"/>, not on Sandbox
+	/// or Adventure Play being active. A polaroid-started campaign fight parks the same way
+	/// (see <c>AdventureQuestEncounterOverridePatch</c>) and hit the same instant win when those
+	/// flags were required -- docs/issues/unresolved/atlas-campaign-exploration-instant-win.md.
+	/// A vanilla room never calls <see cref="EncounterRoster.BeginExploration"/>, so this stays
+	/// a no-op there.
 	/// </remarks>
 	[HarmonyPatch(typeof(Stage), nameof(Stage.CheckFightEnd))]
 	internal static class EncounterExplorationFightEndPatch
@@ -30,7 +36,7 @@ namespace LokrLab.Encounter.Patches
 
 		private static bool Prefix(Stage __instance, ref bool __result)
 		{
-			if (!EmbeddedFightHost.IsActive || __instance == null || __instance.units == null)
+			if (__instance == null || __instance.units == null)
 			{
 				return true;
 			}

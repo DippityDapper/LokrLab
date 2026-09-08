@@ -263,11 +263,11 @@ namespace LokrCharacterLab
 				{
 					EncounterRoster.Spawn(
 						stage, file, spawned, EncounterSandbox.FillUnitId, EncounterSandbox.FillLevel,
-						EncounterSandbox.FillLevel);
+						EncounterSandbox.FillLevel, EncounterSpawnContext.Sandbox(EncounterSandbox.SelectedVariantId));
 				}
 				else
 				{
-					EncounterRoster.Spawn(stage, file, spawned);
+					EncounterRoster.Spawn(stage, file, spawned, eval: EncounterSpawnContext.Setup(EncounterEdit.SelectedVariantId));
 				}
 
 				if (EncounterEdit.IsArmed)

@@ -137,9 +137,19 @@ namespace LokrLab.Encounter
 			string side,
 			string id)
 		{
-			return source == EncounterFileModel.SourceCharacter
+			EncounterCombatantModel added = source == EncounterFileModel.SourceCharacter
 				? session.TryAddCharacter(id, side)
 				: session.TryAddUnit(id, side);
+			if (added != null && session != null)
+			{
+				string variantId = EncounterNodes.AssignmentVariantId(LokrLabApi.LokrLabApi.Selection.All);
+				if (!string.IsNullOrEmpty(variantId))
+				{
+					added.VariantId = variantId;
+				}
+			}
+
+			return added;
 		}
 	}
 }

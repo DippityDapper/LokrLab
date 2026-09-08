@@ -28,7 +28,7 @@ namespace LokrLab.Encounter
 		/// fullscreen CameraWindow, so pans miss the hole. Temporary until
 		/// hole-space autofocus is rewritten. Drag and wheel zoom stay on
 		/// EmbeddedFightCameraPatches. See
-		/// docs/issues/unresolved/sandbox-encounter-camera-autofocus-wrong.md.
+		/// docs/issues/resolved/sandbox-encounter-camera-autofocus-wrong.md.
 		/// </remarks>
 		internal static bool SuppressFightAutofocus
 		{

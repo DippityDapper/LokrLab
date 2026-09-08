@@ -16,6 +16,7 @@ namespace LokrLab.Editor
 		private static UiTextField nameField;
 		private static UiTextField descriptionField;
 		private static bool suppressFieldEvents;
+		private static CharacterProfile lastProfile;
 
 		/// <summary>Builds the identity fields into the shared inspector content.</summary>
 		internal static UiElement Build(Transform inspectorContent, Font font)
@@ -34,31 +35,54 @@ namespace LokrLab.Editor
 
 			section.Add(UiLabel.Create(section.ContentTransform, "Name:").FixedHeight(20f));
 			nameField = UiTextField.Create(section.ContentTransform);
-			nameField.OnEndEdit(value => { if (!suppressFieldEvents) HomeWorkstationScene.SetName(value); });
+			nameField.WithVariants(LabLocFiles.AllSuffixes, LabLocFiles.CurrentDefault,
+				locale => HomeWorkstationScene.GetLocalizedName(locale),
+				(locale, text) => { if (!suppressFieldEvents) HomeWorkstationScene.SetLocalizedName(locale, text); });
+			nameField.OnEndEdit(value => { if (!suppressFieldEvents) HomeWorkstationScene.SetLocalizedName(nameField.CurrentVariant, value); });
 			section.Add(nameField.FixedHeight(30f));
 			LabHoverInfo.Bind(nameField.GameObject, "character.general.Name");
 
 			section.Add(UiLabel.Create(section.ContentTransform, "Description:").FixedHeight(20f));
 			descriptionField = UiTextField.Create(section.ContentTransform, multiline: true);
-			descriptionField.OnEndEdit(value => { if (!suppressFieldEvents) HomeWorkstationScene.SetDescription(value); });
+			descriptionField.WithVariants(LabLocFiles.AllSuffixes, LabLocFiles.CurrentDefault,
+				locale => HomeWorkstationScene.GetLocalizedDescription(locale),
+				(locale, text) => { if (!suppressFieldEvents) HomeWorkstationScene.SetLocalizedDescription(locale, text); });
+			descriptionField.OnEndEdit(value => { if (!suppressFieldEvents) HomeWorkstationScene.SetLocalizedDescription(descriptionField.CurrentVariant, value); });
 			section.Add(descriptionField.FixedHeight(60f));
 			LabHoverInfo.Bind(descriptionField.GameObject, "character.general.Description");
 
 			return section;
 		}
 
-		/// <summary>Populates fields from a profile, or blanks them if null.</summary>
+		/// <summary>
+		/// Populates fields from a profile, or blanks them if null. Only resets the Name/Description
+		/// locale chips back to <see cref="LabLocFiles.CurrentDefault"/> when the profile identity
+		/// actually changed -- e.g. opening a different character. This method also runs on every
+		/// routine dirty-refresh triggered by an unrelated field's own edit (<see cref="CharacterProfileService"/>'s
+		/// shared MarkDirtyAndRefresh convention), so unconditionally resetting here used to snap the
+		/// field back to English's own text on every Enter/commit -- including a swap already in
+		/// progress via <see cref="UiTextField.WithVariants"/> -- even while the user was
+		/// viewing/editing another locale. Re-fetching whichever locale is already selected instead
+		/// keeps the chip on the same locale and refreshes its text from the profile, a harmless
+		/// no-op unless something external changed that same locale's data.
+		/// </summary>
 		internal static void Refresh(CharacterProfile profile)
 		{
 			suppressFieldEvents = true;
 			idValueLabel.SetText(profile != null ? profile.Id : "-");
 			entityTypeToggle.SetValueSilently(profile != null && profile.EntityType == CharacterEntityType.EnemySummon);
-			nameField.SetText(profile != null ? profile.Name : string.Empty);
-			descriptionField.SetText(profile != null ? profile.Description : string.Empty);
+
+			bool sameProfile = profile != null && ReferenceEquals(profile, lastProfile);
+			string nameVariant = sameProfile && nameField.CurrentVariant != null ? nameField.CurrentVariant : LabLocFiles.CurrentDefault;
+			string descriptionVariant = sameProfile && descriptionField.CurrentVariant != null ? descriptionField.CurrentVariant : LabLocFiles.CurrentDefault;
+			nameField.ResetVariant(nameVariant, profile != null ? HomeWorkstationScene.GetLocalizedName(nameVariant) : string.Empty);
+			descriptionField.ResetVariant(descriptionVariant, profile != null ? HomeWorkstationScene.GetLocalizedDescription(descriptionVariant) : string.Empty);
+			lastProfile = profile;
+
 			suppressFieldEvents = false;
 		}
 
-		/// <summary>Writes focused Name/Description text into the profile before a persist or reload.</summary>
+		/// <summary>Writes focused Name/Description text (for whichever locale the field is currently showing) into the profile before a persist or reload.</summary>
 		/// <remarks>
 		/// Description is multiline, so Enter inserts a newline instead of ending edit. Close Lab
 		/// and Reload in Game used to persist the previous value, then the destroyed field flushed
@@ -73,8 +97,8 @@ namespace LokrLab.Editor
 				return;
 			}
 
-			CommitIfChanged(nameField, CharacterSession.Profile.Name, HomeWorkstationScene.SetName);
-			CommitIfChanged(descriptionField, CharacterSession.Profile.Description, HomeWorkstationScene.SetDescription);
+			CommitIfChanged(nameField, HomeWorkstationScene.GetLocalizedName, HomeWorkstationScene.SetLocalizedName);
+			CommitIfChanged(descriptionField, HomeWorkstationScene.GetLocalizedDescription, HomeWorkstationScene.SetLocalizedDescription);
 		}
 
 		/// <summary>Drops widget refs after the lab scene is destroyed.</summary>
@@ -85,9 +109,10 @@ namespace LokrLab.Editor
 			nameField = null;
 			descriptionField = null;
 			suppressFieldEvents = false;
+			lastProfile = null;
 		}
 
-		private static void CommitIfChanged(UiTextField field, string current, Action<string> apply)
+		private static void CommitIfChanged(UiTextField field, Func<string, string> load, Action<string, string> apply)
 		{
 			if (field == null || field.GameObject == null || field.InputField == null)
 			{
@@ -99,10 +124,11 @@ namespace LokrLab.Editor
 				field.InputField.DeactivateInputField();
 			}
 
+			string locale = field.CurrentVariant ?? LabLocFiles.English;
 			string text = field.InputField.text ?? string.Empty;
-			if (!string.Equals(text, current ?? string.Empty, StringComparison.Ordinal))
+			if (!string.Equals(text, load(locale) ?? string.Empty, StringComparison.Ordinal))
 			{
-				apply(text);
+				apply(locale, text);
 			}
 		}
 	}

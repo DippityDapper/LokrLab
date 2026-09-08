@@ -4,7 +4,7 @@ The **first-party editor suite** — host shell plus Character, Ability,
 and Encounter authoring. Project types still register on `LokrLabApi` so a
 third-party editor can use the same contracts. This assembly owns the lab
 scene, Project Browser, dock chrome, Character (Properties / Animator /
-Sandbox), Ability Library (plus overlay fallback), and Encounter (Setup + Sandbox). Encounter design:
+Sandbox), Ability Library (plus overlay fallback), Encounter (Setup + Sandbox), and Adventure (authored Setup board + embedded Play). Encounter design:
 [`docs/encounter/`](encounter/overview.md); roadmap
 [`docs/roadmaps/started/encounter-creator.md`](../../docs/roadmaps/started/encounter-creator.md)
 (Phase 8 hover copy; **high with Harmony**).
@@ -32,7 +32,7 @@ Sandbox), Ability Library (plus overlay fallback), and Encounter (Setup + Sandbo
   is visible only in its own session / workspace.
 
 Opened from the title-screen **Mods** button and from **`LokrModMenu`**
-(**LokrLab**, BackQuote `` ` `` default; optional F3). Uses a **real scene
+(**LokrLab**, BackQuote `` ` `` default; optional F2). Uses a **real scene
 transition** — the origin scene is unloaded while the lab is open; closing
 returns to where you came from.
 
@@ -45,12 +45,13 @@ returns to where you came from.
 
 Character authoring: [`character/`](character/). Ability Library:
 [`ability/`](ability/). Encounter (Phase 13 terrain catalog):
-[`encounter/`](encounter/overview.md).
+[`encounter/`](encounter/overview.md). Adventure Creator:
+[`../../docs/roadmaps/started/adventure-creator.md`](../../docs/roadmaps/started/adventure-creator.md).
 
 ## Plugin metadata
 
 `LokrLabPlugin.cs`: `Guid = "com.lokrmodding.lab"`,
-`Name = "LoKR Lab"`, `Version = "0.12.107"`,
+`Name = "LoKR Lab"`, `Version = "0.12.232"`,
 `[BepInDependency(LokrLabApiPlugin.Guid)]`,
 `[BepInDependency(SimpleUIPlugin.Guid)]`,
 `[BepInDependency(LokrModAPIPlugin.Guid)]`,
@@ -60,6 +61,7 @@ Character authoring: [`character/`](character/). Ability Library:
 Bootstrap: `Awake()` → `Harmony.PatchAll()`,
 `EmbeddedSceneHost.BindStatic()`,
 `CharacterLabScene.BindLabApiNavigation()`, suite `ModMenuRegistration`,
-Character, Ability, and Encounter project-type register, `EmbeddedFightHost.BindStatic()`,
+Character, Ability, Encounter, and Adventure project-type register, `EmbeddedFightHost.BindStatic()`,
 Ability placeholders. The scene-load handler binds an additive embed, or
-force-closes the lab / overlay on a Single load that destroyed it.
+force-closes the lab / overlay on a Single load that destroyed it. Adventure Play
+embeds the map (and fight, by swapping) in the hole on save slot 99.

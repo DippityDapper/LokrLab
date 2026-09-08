@@ -238,17 +238,17 @@ namespace LokrLab.Editor
 		/// <summary>Replaces one skill id on a skillProgression level by list index.</summary>
 		internal static void SetSkillProgressionSkillAt(int level, int skillIndex, string skillId) => CharacterProfileService.SetSkillProgressionSkillAt(level, skillIndex, skillId);
 
-		/// <summary>Adds an empty locale entry, unless it's already tracked or not a recognized non-English locale.</summary>
-		internal static void AddLocalization(string locale) => CharacterProfileService.AddLocalization(locale);
+		/// <summary>Reads a locale's current Name (English via <see cref="CharacterProfile.Name"/> directly, any other locale via its own Localizations entry, or empty if untranslated).</summary>
+		internal static string GetLocalizedName(string locale) => CharacterProfileService.GetLocalizedName(locale);
 
-		/// <summary>Removes a locale entry, deleting its localization_&lt;locale&gt;.txt file so a stale translation doesn't linger on disk.</summary>
-		internal static void RemoveLocalization(string locale) => CharacterProfileService.RemoveLocalization(locale);
+		/// <summary>Reads a locale's current Description, or empty if untranslated.</summary>
+		internal static string GetLocalizedDescription(string locale) => CharacterProfileService.GetLocalizedDescription(locale);
 
-		/// <summary>Sets a locale entry's Name.</summary>
-		internal static void SetLocalizationName(string locale, string name) => CharacterProfileService.SetLocalizationName(locale, name);
+		/// <summary>Sets a locale's Name (English routes to <see cref="SetName"/>).</summary>
+		internal static void SetLocalizedName(string locale, string name) => CharacterProfileService.SetLocalizedName(locale, name);
 
-		/// <summary>Sets a locale entry's Description.</summary>
-		internal static void SetLocalizationDescription(string locale, string description) => CharacterProfileService.SetLocalizationDescription(locale, description);
+		/// <summary>Sets a locale's Description (English routes to <see cref="SetDescription"/>).</summary>
+		internal static void SetLocalizedDescription(string locale, string description) => CharacterProfileService.SetLocalizedDescription(locale, description);
 
 		/// <summary>Sets the current character's "soundConfig" block's "assetId" field.</summary>
 		internal static void SetSoundAssetId(string assetId) => CharacterProfileService.SetSoundAssetId(assetId);

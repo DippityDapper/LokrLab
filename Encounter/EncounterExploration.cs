@@ -8,12 +8,13 @@ using Ironhide.Legends.Model.Game.Units;
 namespace LokrLab.Encounter
 {
 	/// <summary>
-	/// Tracks parked BadSide pockets during Encounter Play or a Sandbox-loaded Encounter and wakes
-	/// them when a GoodSide unit gets close enough, per pocket member's own aggro radius.
+	/// Tracks parked BadSide pockets during Sandbox, Adventure Play, or a real campaign Lab
+	/// Encounter and wakes them on aggro, a pocket trigger hex, or a hit on a parked member.
 	/// </summary>
 	/// <remarks>
 	/// Pure grouping/distance math lives in <see cref="EncounterExplorationRules"/> so it stays
 	/// Unity-free and testable; this class only knows how to read live <see cref="Unit"/> state.
+	/// Wake always plays the pocket's music / cinematic (Encounter Creator Phase 28).
 	/// </remarks>
 	internal static class EncounterExploration
 	{
@@ -195,28 +196,95 @@ namespace LokrLab.Encounter
 				return;
 			}
 
+			Stage live = stage;
 			foreach (string key in aggro)
 			{
-				List<Member> members = pockets[key];
-				int woken = 0;
-				for (int i = 0; members != null && i < members.Count; i++)
+				List<HashSet<EncounterExplorationRules.HexPos>> regions = null;
+				if (pocketTriggerRegions != null)
 				{
-					Unit unit = members[i].Unit;
-					if (unit != null && unit.states != null && !unit.states.IsOn(DeadState))
-					{
-						unit.states.Disable(ParkedState);
-						AddInitiativePortrait(unit);
-						woken++;
-					}
+					pocketTriggerRegions.TryGetValue(key, out regions);
 				}
 
-				LokrLabPlugin.Log.LogInfo(
-					"EncounterExploration: pocket '" + key + "' aggroed, " + woken + " unit(s) woken, "
-					+ (pockets.Count - 1) + " pocket(s) still tracked.");
-				pockets.Remove(key);
+				List<EncounterExplorationRules.PocketMember> rulesMembers;
+				parked.TryGetValue(key, out rulesMembers);
+				EncounterExplorationRules.HexPos starterHex;
+				bool haveStarter = EncounterExplorationRules.TryStarterHex(
+					goodHexes, rulesMembers, regions, out starterHex);
+				Wake(key, live, FindGoodUnitAt(live, starterHex, haveStarter));
 			}
 
 			LokrLab.Lab.SetStatus("Enemies spotted!");
+		}
+
+		/// <summary>Wakes the pocket that still parks <paramref name="unit"/>, if any. Used when a parked enemy is hit.</summary>
+		internal static void WakeIfParked(Unit unit, Unit starter)
+		{
+			if (pockets == null || unit == null || unit.states == null || !unit.states.IsOn(ParkedState))
+			{
+				return;
+			}
+
+			string key = null;
+			foreach (KeyValuePair<string, List<Member>> pocket in pockets)
+			{
+				List<Member> members = pocket.Value;
+				for (int i = 0; members != null && i < members.Count; i++)
+				{
+					if (members[i].Unit == unit)
+					{
+						key = pocket.Key;
+						break;
+					}
+				}
+
+				if (key != null)
+				{
+					break;
+				}
+			}
+
+			if (key == null)
+			{
+				return;
+			}
+
+			Wake(key, Stage.instance, starter);
+			LokrLab.Lab.SetStatus("Enemies spotted!");
+		}
+
+		/// <summary>Unparks every living member of <paramref name="key"/> and plays that pocket's start cues.</summary>
+		private static void Wake(string key, Stage stage, Unit starter)
+		{
+			if (pockets == null || string.IsNullOrEmpty(key) || !pockets.TryGetValue(key, out List<Member> members))
+			{
+				return;
+			}
+
+			int woken = 0;
+			for (int i = 0; members != null && i < members.Count; i++)
+			{
+				Unit unit = members[i].Unit;
+				if (unit != null && unit.states != null && !unit.states.IsOn(DeadState))
+				{
+					unit.states.Disable(ParkedState);
+					AddInitiativePortrait(unit);
+					woken++;
+				}
+			}
+
+			pockets.Remove(key);
+			LokrLabPlugin.Log.LogInfo(
+				"EncounterExploration: pocket '" + key + "' aggroed, " + woken + " unit(s) woken, "
+				+ pockets.Count + " pocket(s) still tracked.");
+
+			EncounterCinematicActors.PublishTrigger(starter);
+			EncounterMusic.PlayForPocket(key);
+			EncounterCinematic.PlayForPocket(stage, key);
+
+			if (pockets.Count == 0)
+			{
+				pockets = null;
+			}
 		}
 
 		/// <summary>
@@ -249,6 +317,32 @@ namespace LokrLab.Encounter
 			}
 
 			InitiativeBar.initiativeInst.AddPortrait(unit.unitView);
+		}
+
+		/// <summary>Living GoodSide unit standing on <paramref name="hex"/>, or null.</summary>
+		private static Unit FindGoodUnitAt(Stage stage, EncounterExplorationRules.HexPos hex, bool haveHex)
+		{
+			if (!haveHex || stage == null || stage.units == null)
+			{
+				return null;
+			}
+
+			for (int i = 0; i < stage.units.Count; i++)
+			{
+				Unit unit = stage.units[i];
+				if (unit == null || unit.unitGroup != UnitGroup.GoodSide || unit.states == null
+					|| unit.states.IsOn(DeadState) || unit.HexGridItem == null)
+				{
+					continue;
+				}
+
+				if (ToHexPos(unit.HexGridItem.coord).Equals(hex))
+				{
+					return unit;
+				}
+			}
+
+			return null;
 		}
 
 		private static EncounterExplorationRules.HexPos ToHexPos(HexCoord coord)

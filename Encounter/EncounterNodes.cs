@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using LokrLab.Editor;
 using LokrLab.Shell;
@@ -15,7 +16,16 @@ namespace LokrLab.Encounter
 		/// <summary>Root node for the open encounter.</summary>
 		internal const string EncounterKind = "Encounter";
 
-		/// <summary>Folder that holds combatant children.</summary>
+		/// <summary>Folder that holds named variants and the implicit Ungrouped child.</summary>
+		internal const string VariantsKind = "EncounterVariants";
+
+		/// <summary>One named spawn-rule variant.</summary>
+		internal const string VariantKind = "EncounterVariant";
+
+		/// <summary>Implicit always-spawn child of Variants.</summary>
+		internal const string UngroupedKind = "EncounterUngrouped";
+
+		/// <summary>Folder that holds combatant children. Kept so older catalogue Matches still compile; the tree now uses <see cref="VariantsKind"/>.</summary>
 		internal const string CombatantsKind = "EncounterCombatants";
 
 		/// <summary>One authored combatant row.</summary>
@@ -39,11 +49,23 @@ namespace LokrLab.Encounter
 		/// <summary>One authored decorative unit row.</summary>
 		internal const string DecorationKind = "EncounterDecoration";
 
+		/// <summary>Folder that holds first-class exploration-pocket children. Encounter Creator Phase 28.</summary>
+		internal const string PocketsKind = "EncounterPockets";
+
+		/// <summary>One exploration pocket row.</summary>
+		internal const string PocketKind = "EncounterPocket";
+
 		/// <summary>Folder that holds painted trigger-region children.</summary>
 		internal const string TriggersKind = "EncounterTriggers";
 
 		/// <summary>One trigger-region id.</summary>
 		internal const string TriggerKind = "EncounterTrigger";
+
+		/// <summary>Folder that holds authored cinematic-sequence children. Encounter Creator Phase 27.</summary>
+		internal const string CinematicsKind = "EncounterCinematics";
+
+		/// <summary>One named cinematic sequence.</summary>
+		internal const string CinematicKind = "EncounterCinematic";
 
 		/// <summary>Folder that holds hero spawn point children.</summary>
 		internal const string SpawnPointsKind = "EncounterSpawnPoints";
@@ -71,41 +93,13 @@ namespace LokrLab.Encounter
 				IconKey = "Enc",
 				Payload = encounter
 			};
-			LabNode folder = new LabNode
-			{
-				Id = "encounter-combatants:" + encounter.Id,
-				DisplayName = "Combatants",
-				Kind = CombatantsKind,
-				IconKey = "Enc",
-				Payload = encounter
-			};
-			if (encounter.File != null && encounter.File.Combatants != null)
-			{
-				for (int i = 0; i < encounter.File.Combatants.Count; i++)
-				{
-					EncounterCombatantModel combatant = encounter.File.Combatants[i];
-					if (combatant == null || string.IsNullOrEmpty(combatant.Id)
-						|| string.Equals(combatant.Source, EncounterFileModel.SourceSpawn, StringComparison.Ordinal))
-					{
-						continue;
-					}
-
-					folder.Children.Add(new LabNode
-					{
-						Id = CombatantNodeId(encounter, combatant.Id),
-						DisplayName = LabelFor(combatant),
-						Kind = CombatantKind,
-						IconKey = "Enc",
-						Payload = combatant
-					});
-				}
-			}
-
-			root.Children.Add(folder);
+			root.Children.Add(ContributeVariants(encounter));
 			root.Children.Add(ContributeTerrains(encounter));
 			root.Children.Add(ContributeProps(encounter));
 			root.Children.Add(ContributeDecorations(encounter));
+			root.Children.Add(ContributePockets(encounter));
 			root.Children.Add(ContributeTriggers(encounter));
+			root.Children.Add(ContributeCinematics(encounter));
 			root.Children.Add(ContributeSpawnPoints(encounter));
 			yield return root;
 			yield return new LabNode
@@ -118,10 +112,28 @@ namespace LokrLab.Encounter
 			};
 		}
 
-		/// <summary>Node Tree id for the Combatants folder.</summary>
+		/// <summary>Node Tree id for the Variants folder (catalogue host).</summary>
 		internal static string CombatantsFolderId(EncounterSession encounter)
 		{
-			return encounter == null ? null : "encounter-combatants:" + encounter.Id;
+			return VariantsFolderId(encounter);
+		}
+
+		/// <summary>Node Tree id for the Variants folder.</summary>
+		internal static string VariantsFolderId(EncounterSession encounter)
+		{
+			return encounter == null ? null : "encounter-variants:" + encounter.Id;
+		}
+
+		/// <summary>Node Tree id for the implicit Ungrouped child.</summary>
+		internal static string UngroupedFolderId(EncounterSession encounter)
+		{
+			return encounter == null ? null : "encounter-ungrouped:" + encounter.Id;
+		}
+
+		/// <summary>Node Tree id for one named variant.</summary>
+		internal static string VariantNodeId(EncounterSession encounter, string variantId)
+		{
+			return encounter == null ? null : "encounter-variant:" + encounter.Id + ":" + variantId;
 		}
 
 		/// <summary>Node Tree id for the Props folder.</summary>
@@ -136,6 +148,18 @@ namespace LokrLab.Encounter
 			return encounter == null ? null : "encounter-decorations:" + encounter.Id;
 		}
 
+		/// <summary>Node Tree id for the Pockets folder.</summary>
+		internal static string PocketsFolderId(EncounterSession encounter)
+		{
+			return encounter == null ? null : "encounter-pockets:" + encounter.Id;
+		}
+
+		/// <summary>Node Tree id for one pocket row.</summary>
+		internal static string PocketNodeId(EncounterSession encounter, string pocketId)
+		{
+			return encounter == null ? null : "encounter-pocket:" + encounter.Id + ":" + pocketId;
+		}
+
 		/// <summary>Node Tree id for the Triggers folder.</summary>
 		internal static string TriggersFolderId(EncounterSession encounter)
 		{
@@ -146,6 +170,18 @@ namespace LokrLab.Encounter
 		internal static string TriggerNodeId(EncounterSession encounter, string triggerId)
 		{
 			return encounter == null ? null : "encounter-trigger:" + encounter.Id + ":" + triggerId;
+		}
+
+		/// <summary>Node Tree id for the Cinematics folder.</summary>
+		internal static string CinematicsFolderId(EncounterSession encounter)
+		{
+			return encounter == null ? null : "encounter-cinematics:" + encounter.Id;
+		}
+
+		/// <summary>Node Tree id for one cinematic-sequence row.</summary>
+		internal static string CinematicNodeId(EncounterSession encounter, string cinematicId)
+		{
+			return encounter == null ? null : "encounter-cinematic:" + encounter.Id + ":" + cinematicId;
 		}
 
 		/// <summary>Node Tree id for the Spawn Points folder.</summary>
@@ -160,6 +196,18 @@ namespace LokrLab.Encounter
 			return encounter == null ? null : "encounter-spawn-point:" + encounter.Id + ":" + spawnPointId;
 		}
 
+		/// <summary>Selects the Cinematics folder.</summary>
+		internal static void FocusCinematicsFolder(EncounterSession encounter)
+		{
+			if (encounter == null || LokrLabApi.LokrLabApi.Host == null
+				|| LokrLabApi.LokrLabApi.Host.SelectNodeById == null)
+			{
+				return;
+			}
+
+			LokrLabApi.LokrLabApi.Host.SelectNodeById(CinematicsFolderId(encounter));
+		}
+
 		/// <summary>Selects the Triggers folder.</summary>
 		internal static void FocusTriggersFolder(EncounterSession encounter)
 		{
@@ -172,7 +220,7 @@ namespace LokrLab.Encounter
 			LokrLabApi.LokrLabApi.Host.SelectNodeById(TriggersFolderId(encounter));
 		}
 
-		/// <summary>Selects the Combatants folder so the visual catalogue is the picker.</summary>
+		/// <summary>Selects the Variants folder so the visual catalogue is the picker.</summary>
 		internal static void FocusCombatantsFolder(EncounterSession encounter)
 		{
 			if (encounter == null || LokrLabApi.LokrLabApi.Host == null
@@ -181,7 +229,7 @@ namespace LokrLab.Encounter
 				return;
 			}
 
-			LokrLabApi.LokrLabApi.Host.SelectNodeById(CombatantsFolderId(encounter));
+			LokrLabApi.LokrLabApi.Host.SelectNodeById(VariantsFolderId(encounter));
 		}
 
 		/// <summary>Selects the Props folder so the visual catalogue is the picker.</summary>
@@ -208,10 +256,27 @@ namespace LokrLab.Encounter
 			LokrLabApi.LokrLabApi.Host.SelectNodeById(DecorationsFolderId(encounter));
 		}
 
-		/// <summary>Selects the Combatants folder catalogue. The node appears after Add.</summary>
+		/// <summary>Selects the parent variant (or Ungrouped / Variants) so Add assigns to that group.</summary>
 		internal static LabNode CreateCombatant(LabNode parent, ProjectSession session)
 		{
-			FocusCombatantsFolder(session as EncounterSession);
+			EncounterSession encounter = session as EncounterSession;
+			if (parent != null && parent.Kind == VariantKind
+				&& LokrLabApi.LokrLabApi.Host != null
+				&& LokrLabApi.LokrLabApi.Host.SelectNodeById != null)
+			{
+				LokrLabApi.LokrLabApi.Host.SelectNodeById(parent.Id);
+				return null;
+			}
+
+			if (parent != null && parent.Kind == UngroupedKind
+				&& LokrLabApi.LokrLabApi.Host != null
+				&& LokrLabApi.LokrLabApi.Host.SelectNodeById != null)
+			{
+				LokrLabApi.LokrLabApi.Host.SelectNodeById(UngroupedFolderId(encounter));
+				return null;
+			}
+
+			FocusCombatantsFolder(encounter);
 			return null;
 		}
 
@@ -250,6 +315,39 @@ namespace LokrLab.Encounter
 			return null;
 		}
 
+		/// <summary>Mints a pocket into the catalog and selects the new node.</summary>
+		internal static LabNode CreatePocket(LabNode parent, ProjectSession session)
+		{
+			EncounterSession encounter = session as EncounterSession;
+			if (encounter == null || encounter.File == null)
+			{
+				return null;
+			}
+
+			string id = EncounterPocketRules.MintId(encounter.File);
+			if (!EncounterPocketRules.Add(encounter.File, id))
+			{
+				return null;
+			}
+
+			AfterPocketsChanged(encounter, id);
+			LokrLab.Lab.SetStatus("New pocket '" + id + "' — assign combatants and a trigger to it.");
+			return null;
+		}
+
+		/// <summary>Dirties Save, refreshes the tree, and selects a pocket node.</summary>
+		private static void AfterPocketsChanged(EncounterSession encounter, string selectPocketId)
+		{
+			LabSaveUx.MarkDirty();
+			LokrLabApi.LokrLabApi.RequestRefresh();
+			if (encounter == null || LokrLabApi.LokrLabApi.Host == null || string.IsNullOrEmpty(selectPocketId))
+			{
+				return;
+			}
+
+			LokrLabApi.LokrLabApi.Host.SelectNodeById(PocketNodeId(encounter, selectPocketId));
+		}
+
 		/// <summary>Mints a trigger id into the catalog, arms the Trigger tool with it, and selects the new node.</summary>
 		internal static LabNode CreateTrigger(LabNode parent, ProjectSession session)
 		{
@@ -278,6 +376,39 @@ namespace LokrLab.Encounter
 			EncounterEdit.Tool = EncounterEditTool.Trigger;
 			EncounterEdit.ShowFullGrid();
 			EncounterSetupViewport.Refresh();
+		}
+
+		/// <summary>Mints a cinematic sequence id into the catalog and selects the new node.</summary>
+		internal static LabNode CreateCinematic(LabNode parent, ProjectSession session)
+		{
+			EncounterSession encounter = session as EncounterSession;
+			if (encounter == null || encounter.File == null)
+			{
+				return null;
+			}
+
+			string id = EncounterCinematicRules.MintCinematicId(encounter.File);
+			if (!EncounterCinematicRules.Add(encounter.File, id))
+			{
+				return null;
+			}
+
+			AfterCinematicsChanged(encounter, id);
+			LokrLab.Lab.SetStatus("New cinematic '" + id + "' -- add steps below.");
+			return null;
+		}
+
+		/// <summary>Dirties Save, refreshes the tree, and selects a cinematic node.</summary>
+		internal static void AfterCinematicsChanged(EncounterSession encounter, string selectCinematicId)
+		{
+			LabSaveUx.MarkDirty();
+			LokrLabApi.LokrLabApi.RequestRefresh();
+			if (encounter == null || LokrLabApi.LokrLabApi.Host == null || string.IsNullOrEmpty(selectCinematicId))
+			{
+				return;
+			}
+
+			LokrLabApi.LokrLabApi.Host.SelectNodeById(CinematicNodeId(encounter, selectCinematicId));
 		}
 
 		/// <summary>Dirties Save, refreshes the tree, and selects a trigger node.</summary>
@@ -338,6 +469,20 @@ namespace LokrLab.Encounter
 		/// </remarks>
 		internal static void OnSelectionChanged(IReadOnlyList<LabNode> nodes)
 		{
+			EncounterSession encounter = LokrLabApi.LokrLabApi.CurrentSession as EncounterSession;
+			if (encounter != null)
+			{
+				string selectedVariant = SelectedVariantIdFrom(nodes, encounter.SelectedVariantId);
+				if (selectedVariant != encounter.SelectedVariantId)
+				{
+					encounter.SelectedVariantId = selectedVariant;
+					EncounterEdit.SelectedVariantId = selectedVariant;
+					EncounterEdit.RefreshVariantFilter();
+				}
+
+				EncounterSandboxViewport.RefreshVariantPicker();
+			}
+
 			EncounterEdit.RefreshSelectionOverlay();
 			if (nodes == null || nodes.Count == 0 || nodes[0] == null || nodes[0].Kind != TerrainKind)
 			{
@@ -364,6 +509,107 @@ namespace LokrLab.Encounter
 			UseTerrain(node.Payload as EncounterTerrainModel);
 		}
 
+		/// <summary>Persists a combatant drop onto Ungrouped or a named variant. True when the file changed.</summary>
+		internal static bool TryPersistReparent(UiTreeItem item, UiTreeItem parent)
+		{
+			if (item == null || parent == null)
+			{
+				return false;
+			}
+
+			LabNode node = item.UserData as LabNode;
+			LabNode parentNode = parent.UserData as LabNode;
+			EncounterSession encounter = LokrLabApi.LokrLabApi.CurrentSession as EncounterSession;
+			if (node == null || parentNode == null || encounter == null || encounter.File == null
+				|| node.Kind != CombatantKind)
+			{
+				return false;
+			}
+
+			EncounterCombatantModel combatant = node.Payload as EncounterCombatantModel;
+			if (combatant == null)
+			{
+				return false;
+			}
+
+			string next = string.Empty;
+			if (parentNode.Kind == VariantKind)
+			{
+				EncounterVariantModel variant = parentNode.Payload as EncounterVariantModel;
+				next = variant != null ? variant.Id : string.Empty;
+			}
+			else if (parentNode.Kind != UngroupedKind && parentNode.Kind != VariantsKind)
+			{
+				return false;
+			}
+
+			if (string.Equals(combatant.VariantId ?? string.Empty, next, StringComparison.Ordinal))
+			{
+				return false;
+			}
+
+			combatant.VariantId = next;
+			LabSaveUx.MarkDirty();
+			return true;
+		}
+
+		private static string SelectedVariantIdFrom(IReadOnlyList<LabNode> nodes, string current)
+		{
+			if (nodes == null || nodes.Count == 0 || nodes[0] == null)
+			{
+				return current ?? string.Empty;
+			}
+
+			string kind = nodes[0].Kind;
+			if (kind == VariantKind)
+			{
+				EncounterVariantModel variant = nodes[0].Payload as EncounterVariantModel;
+				return variant != null ? variant.Id : string.Empty;
+			}
+
+			if (kind == VariantsKind || kind == UngroupedKind || kind == EncounterKind)
+			{
+				return string.Empty;
+			}
+
+			if (kind == CombatantKind)
+			{
+				EncounterCombatantModel combatant = nodes[0].Payload as EncounterCombatantModel;
+				return combatant != null ? combatant.VariantId ?? string.Empty : string.Empty;
+			}
+
+			if (kind == DecorationKind)
+			{
+				EncounterDecorationModel decoration = nodes[0].Payload as EncounterDecorationModel;
+				return decoration != null ? decoration.VariantId ?? string.Empty : string.Empty;
+			}
+
+			return current ?? string.Empty;
+		}
+
+		/// <summary>Variant id to assign when adding from the current tree selection. Empty means Ungrouped.</summary>
+		internal static string AssignmentVariantId(IReadOnlyList<LabNode> nodes)
+		{
+			if (nodes == null || nodes.Count == 0 || nodes[0] == null)
+			{
+				return string.Empty;
+			}
+
+			if (nodes[0].Kind == VariantKind)
+			{
+				EncounterVariantModel variant = nodes[0].Payload as EncounterVariantModel;
+				return variant != null ? variant.Id ?? string.Empty : string.Empty;
+			}
+
+			if (nodes[0].Kind == CombatantKind)
+			{
+				EncounterCombatantModel combatant = nodes[0].Payload as EncounterCombatantModel;
+				return combatant != null ? combatant.VariantId ?? string.Empty : string.Empty;
+			}
+
+			return string.Empty;
+		}
+
 		/// <summary>Marks dirty, rebuilds the tree, and selects the new or remaining combatant.</summary>
 		internal static void AfterCombatantsChanged(
 			EncounterSession encounter,
@@ -384,6 +630,99 @@ namespace LokrLab.Encounter
 			}
 
 			LokrLabApi.LokrLabApi.Host.SelectNodeById(CombatantNodeId(encounter, selectCombatantId));
+		}
+
+		/// <summary>Marks dirty, rebuilds the tree, and selects the variant row.</summary>
+		internal static void AfterVariantsChanged(EncounterSession encounter, string selectVariantId)
+		{
+			LabSaveUx.MarkDirty();
+			EncounterSetupViewport.Refresh();
+			EncounterEdit.RefreshVariantFilter();
+			EncounterSandboxViewport.RefreshVariantPicker();
+
+			LokrLabApi.LokrLabApi.RequestRefresh();
+			if (encounter == null || string.IsNullOrEmpty(selectVariantId) || LokrLabApi.LokrLabApi.Host == null)
+			{
+				return;
+			}
+
+			LokrLabApi.LokrLabApi.Host.SelectNodeById(VariantNodeId(encounter, selectVariantId));
+		}
+
+		/// <summary>Mints a named variant with empty rules.</summary>
+		internal static LabNode CreateVariant(LabNode parent, ProjectSession session)
+		{
+			EncounterSession encounter = session as EncounterSession;
+			if (encounter == null || encounter.File == null)
+			{
+				return null;
+			}
+
+			if (encounter.File.Variants == null)
+			{
+				encounter.File.Variants = new List<EncounterVariantModel>();
+			}
+
+			string id = EncounterFileModel.MintCombatantId("variant", encounter.File.UsedIds());
+			encounter.File.Variants.Add(new EncounterVariantModel
+			{
+				Id = id,
+				Name = id
+			});
+			AfterVariantsChanged(encounter, id);
+			return null;
+		}
+
+		/// <summary>Deletes a named variant and moves its members to Ungrouped.</summary>
+		internal static void RemoveVariant(EncounterSession encounter, string variantId)
+		{
+			if (encounter == null || encounter.File == null || encounter.File.Variants == null
+				|| string.IsNullOrEmpty(variantId))
+			{
+				return;
+			}
+
+			for (int i = encounter.File.Variants.Count - 1; i >= 0; i--)
+			{
+				EncounterVariantModel variant = encounter.File.Variants[i];
+				if (variant != null && string.Equals(variant.Id, variantId, StringComparison.Ordinal))
+				{
+					encounter.File.Variants.RemoveAt(i);
+				}
+			}
+
+			if (encounter.File.Combatants != null)
+			{
+				for (int i = 0; i < encounter.File.Combatants.Count; i++)
+				{
+					EncounterCombatantModel combatant = encounter.File.Combatants[i];
+					if (combatant != null && string.Equals(combatant.VariantId, variantId, StringComparison.Ordinal))
+					{
+						combatant.VariantId = string.Empty;
+					}
+				}
+			}
+
+			if (encounter.File.Decorations != null)
+			{
+				for (int i = 0; i < encounter.File.Decorations.Count; i++)
+				{
+					EncounterDecorationModel decoration = encounter.File.Decorations[i];
+					if (decoration != null && string.Equals(decoration.VariantId, variantId, StringComparison.Ordinal))
+					{
+						decoration.VariantId = string.Empty;
+					}
+				}
+			}
+
+			if (string.Equals(encounter.SelectedVariantId, variantId, StringComparison.Ordinal))
+			{
+				encounter.SelectedVariantId = string.Empty;
+				EncounterEdit.SelectedVariantId = string.Empty;
+			}
+
+			AfterVariantsChanged(encounter, null);
+			FocusCombatantsFolder(encounter);
 		}
 
 		/// <summary>Marks dirty, rebuilds the tree, and selects the prop row.</summary>
@@ -412,7 +751,9 @@ namespace LokrLab.Encounter
 			EncounterSetupViewport.Refresh();
 			if (EncounterEdit.IsArmed)
 			{
-				EncounterDecorations.Apply(encounter != null ? encounter.File : null);
+				EncounterDecorations.Apply(
+					encounter != null ? encounter.File : null,
+					EncounterSpawnContext.Setup(EncounterEdit.SelectedVariantId));
 			}
 
 			LokrLabApi.LokrLabApi.RequestRefresh();
@@ -478,7 +819,28 @@ namespace LokrLab.Encounter
 
 			EncounterFileModel file = encounter != null ? encounter.File : null;
 			DrawTemplateField(section, encounter, file, theme);
+			DrawLockedField(section, file, theme);
 			DrawExplorationFields(section, encounter, file, theme);
+			DrawMusicField(section, encounter, file != null ? file.Music : string.Empty, next =>
+			{
+				if (file == null || string.Equals(next, file.Music, StringComparison.Ordinal))
+				{
+					return;
+				}
+
+				file.Music = next;
+				LabSaveUx.MarkDirty();
+			}, "encounter.music");
+			DrawCinematicField(section, encounter, file != null ? file.OnStartCinematic : string.Empty, next =>
+			{
+				if (file == null || string.Equals(next, file.OnStartCinematic, StringComparison.Ordinal))
+				{
+					return;
+				}
+
+				file.OnStartCinematic = next;
+				LabSaveUx.MarkDirty();
+			}, "encounter.onStartCinematic", "OnStart Cinematic");
 
 			int good = file != null ? file.CountSide(EncounterFileModel.GoodSide) : 0;
 			int bad = file != null ? file.CountSide(EncounterFileModel.BadSide) : 0;
@@ -497,6 +859,36 @@ namespace LokrLab.Encounter
 				() => FocusPropsFolder(encounter), theme, primary: false).FixedHeight(28f));
 			LabHoverInfo.Bind(section.GameObject, "encounter.props.Add");
 			DrawCameraFields(section, encounter, file, theme);
+		}
+
+		/// <summary>
+		/// "Lock as campaign override" toggle. Only shown once Template names a real vanilla room
+		/// (not an empty-enough test host) — locking fighttesterempty/combat_bridge would target a
+		/// room with no baked spawn data of its own, so there's nothing to override. See
+		/// docs/roadmaps/started/vanilla-encounter-edit.md Phase 5: this is a separate, explicit
+		/// claim, not implied by importing or setting Template.
+		/// </summary>
+		private static void DrawLockedField(UiStack section, EncounterFileModel file, UiTheme theme)
+		{
+			if (file == null || EncounterTemplateRules.IsEmptyEnough(file.Template))
+			{
+				return;
+			}
+
+			UiToggle locked = UiToggle.Create(section.ContentTransform, "Lock as campaign override", file.Locked, theme);
+			locked.OnValueChanged(on =>
+			{
+				if (on == file.Locked)
+				{
+					return;
+				}
+
+				file.Locked = on;
+				LabSaveUx.MarkDirty();
+				LokrLabApi.LokrLabApi.RequestRefresh();
+			});
+			section.Add(locked.FixedHeight(28f));
+			LabHoverInfo.Bind(locked.GameObject, "encounter.locked");
 		}
 
 		/// <summary>Exploration toggle and the file's default aggro radius (hexes).</summary>
@@ -550,6 +942,182 @@ namespace LokrLab.Encounter
 			});
 			section.Add(radiusField.FixedHeight(28f));
 			LabHoverInfo.Bind(radiusField.GameObject, "encounter.exploration.DefaultAggroRadius");
+		}
+
+		/// <summary>Music cue picker: default, stop, vanilla tracks, project WAVs, or Browse to copy a WAV into <c>music/</c>.</summary>
+		private static void DrawMusicField(
+			UiStack section,
+			EncounterSession encounter,
+			string current,
+			Action<string> assign,
+			string hoverKey)
+		{
+			UiTheme theme = UiTheme.Default;
+			section.Add(UiLabel.Create(section.ContentTransform, "Music", theme, 13).FixedHeight(20f));
+			string folder = encounter != null ? encounter.FolderPath : string.Empty;
+			List<string> ids = new List<string> { string.Empty, EncounterMusicRules.StopId };
+			IReadOnlyList<string> vanilla = EncounterMusicCatalog.ListVanilla();
+			for (int i = 0; i < vanilla.Count; i++)
+			{
+				ids.Add(vanilla[i]);
+			}
+
+			List<string> wavs = EncounterMusicRules.ListRelativeWavs(folder);
+			ids.AddRange(wavs);
+			if (EncounterMusicRules.HasCue(current) && !EncounterMusicRules.IsStop(current)
+				&& ids.IndexOf(current) < 0)
+			{
+				ids.Add(current);
+			}
+
+			string[] labels = new string[ids.Count];
+			for (int i = 0; i < ids.Count; i++)
+			{
+				labels[i] = EncounterMusicRules.Label(ids[i]);
+			}
+
+			int selected = ids.IndexOf(current ?? string.Empty);
+			UiDropdown field = UiDropdown.Create(section.ContentTransform, labels, theme);
+			field.SetValueSilently(selected < 0 ? 0 : selected);
+			field.OnValueChanged(index =>
+			{
+				string next = index < 0 || index >= ids.Count ? string.Empty : ids[index];
+				assign(next);
+				EncounterMusic.Preview(folder, next);
+			});
+			section.Add(field.FixedHeight(28f));
+			LabHoverInfo.Bind(field.GameObject, hoverKey);
+
+			section.Add(UiButton.Create(section.ContentTransform, "Browse WAV…", () =>
+			{
+				PickMusicWav(encounter, assign);
+			}, theme, primary: false).FixedHeight(28f));
+			LabHoverInfo.Bind(section.GameObject, hoverKey);
+		}
+
+		/// <summary>Copies a picked WAV into the encounter's <c>music/</c> folder and assigns the relative path.</summary>
+		private static void PickMusicWav(EncounterSession encounter, Action<string> assign)
+		{
+			if (encounter == null || string.IsNullOrEmpty(encounter.FolderPath) || LokrLab.Lab.Canvas == null)
+			{
+				LokrLab.Lab.SetStatus("Open an encounter before browsing for music.");
+				return;
+			}
+
+			string musicDir = Path.Combine(encounter.FolderPath, EncounterMusicRules.FolderName);
+			Directory.CreateDirectory(musicDir);
+			string start = Directory.Exists(musicDir) ? musicDir : encounter.FolderPath;
+			UiFileBrowser.PickFile(LokrLab.Lab.Canvas, "Select a WAV", start, new[] { ".wav" }, path =>
+			{
+				string relative = EncounterMusicRules.TryImport(encounter.FolderPath, path);
+				if (string.IsNullOrEmpty(relative))
+				{
+					LokrLab.Lab.SetStatus("Music must be a WAV file.");
+					return;
+				}
+
+				assign(relative);
+				EncounterMusic.Preview(encounter.FolderPath, relative);
+				LokrLabApi.LokrLabApi.RequestRefresh();
+				LokrLab.Lab.SetStatus("Music: " + EncounterMusicRules.Label(relative) + ".");
+			}, new[]
+			{
+				new UiFileBrowserPlace("This encounter", encounter.FolderPath),
+				new UiFileBrowserPlace("Music", musicDir),
+				new UiFileBrowserPlace("LokrLab", EncounterLabPaths.SuiteRoot)
+			});
+		}
+
+		/// <summary>Pocket id picker: blank (solo / no pocket) plus every catalog pocket, plus a stale current value.</summary>
+		private static void DrawPocketField(
+			UiStack section,
+			EncounterSession encounter,
+			string current,
+			Action<string> assign,
+			string hoverKey,
+			string emptyLabel)
+		{
+			UiTheme theme = UiTheme.Default;
+			List<string> ids = new List<string> { string.Empty };
+			List<string> catalog = EncounterPocketRules.CatalogIds(encounter != null ? encounter.File : null);
+			for (int i = 0; i < catalog.Count; i++)
+			{
+				if (!ids.Contains(catalog[i]))
+				{
+					ids.Add(catalog[i]);
+				}
+			}
+
+			if (!string.IsNullOrEmpty(current) && !ids.Contains(current))
+			{
+				ids.Add(current);
+			}
+
+			string[] labels = new string[ids.Count];
+			for (int i = 0; i < ids.Count; i++)
+			{
+				labels[i] = string.IsNullOrEmpty(ids[i]) ? emptyLabel : ids[i];
+			}
+
+			int selected = ids.IndexOf(current ?? string.Empty);
+			UiDropdown field = UiDropdown.Create(section.ContentTransform, labels, theme);
+			field.SetValueSilently(selected < 0 ? 0 : selected);
+			field.OnValueChanged(index =>
+			{
+				string next = index < 0 || index >= ids.Count ? string.Empty : ids[index];
+				assign(next);
+			});
+			section.Add(field.FixedHeight(28f));
+			LabHoverInfo.Bind(field.GameObject, hoverKey);
+		}
+
+		/// <summary>Cinematic sequence picker: (none), or one of this encounter's authored <see cref="EncounterCinematicModel"/> ids.</summary>
+		private static void DrawCinematicField(
+			UiStack section,
+			EncounterSession encounter,
+			string current,
+			Action<string> assign,
+			string hoverKey,
+			string label = "Cinematic")
+		{
+			UiTheme theme = UiTheme.Default;
+			section.Add(UiLabel.Create(section.ContentTransform, label, theme, 13).FixedHeight(20f));
+			List<string> ids = new List<string> { string.Empty };
+			List<EncounterCinematicModel> catalog = encounter != null && encounter.File != null
+				? encounter.File.Cinematics
+				: null;
+			if (catalog != null)
+			{
+				for (int i = 0; i < catalog.Count; i++)
+				{
+					if (catalog[i] != null && !string.IsNullOrEmpty(catalog[i].Id) && !ids.Contains(catalog[i].Id))
+					{
+						ids.Add(catalog[i].Id);
+					}
+				}
+			}
+
+			if (!string.IsNullOrEmpty(current) && !ids.Contains(current))
+			{
+				ids.Add(current);
+			}
+
+			string[] labels = new string[ids.Count];
+			for (int i = 0; i < ids.Count; i++)
+			{
+				labels[i] = string.IsNullOrEmpty(ids[i]) ? "(none)" : ids[i];
+			}
+
+			int selected = ids.IndexOf(current ?? string.Empty);
+			UiDropdown field = UiDropdown.Create(section.ContentTransform, labels, theme);
+			field.SetValueSilently(selected < 0 ? 0 : selected);
+			field.OnValueChanged(index =>
+			{
+				string next = index < 0 || index >= ids.Count ? string.Empty : ids[index];
+				assign(next);
+			});
+			section.Add(field.FixedHeight(28f));
+			LabHoverInfo.Bind(field.GameObject, hoverKey);
 		}
 
 		/// <summary>Play camera rect: current view, numeric edges, lock zoom, clear.</summary>
@@ -825,6 +1393,105 @@ namespace LokrLab.Encounter
 			}
 		}
 
+		/// <summary>Pockets folder: first-class wake groups that own start music / cinematic.</summary>
+		internal static void DrawPockets(LabNode node, ProjectSession session, Transform contentParent)
+		{
+			EncounterSession encounter = session as EncounterSession;
+			UiTheme theme = UiTheme.Default;
+			UiStack section = UiStack.Vertical(contentParent, theme, spacing: 6f, padding: 0f);
+			section.Add(UiLabel.Create(section.ContentTransform, "Pockets", theme, theme.TitleFontSize)
+				.FixedHeight(26f));
+			int total = encounter != null && encounter.File != null && encounter.File.Pockets != null
+				? encounter.File.Pockets.Count
+				: 0;
+			section.Add(UiLabel.Create(section.ContentTransform,
+				total + " pocket" + (total == 1 ? "" : "s")
+				+ ". A pocket is the wake group: combatants and triggers hook onto it. Aggro, a painted trigger hex, or hitting a parked member all run the pocket's Music / Cinematic.",
+				theme, 11, TextAnchor.UpperLeft).FixedHeight(72f));
+			section.Add(UiButton.Create(section.ContentTransform, "Add Pocket",
+				() => CreatePocket(node, encounter), theme, primary: true).FixedHeight(28f));
+			LabHoverInfo.Bind(section.GameObject, "encounter.pockets.Add");
+		}
+
+		/// <summary>One pocket: rename, music, cinematic, members, Remove.</summary>
+		internal static void DrawPocket(LabNode node, ProjectSession session, Transform contentParent)
+		{
+			EncounterSession encounter = session as EncounterSession;
+			EncounterPocketModel pocket = node != null ? node.Payload as EncounterPocketModel : null;
+			UiTheme theme = UiTheme.Default;
+			UiStack section = UiStack.Vertical(contentParent, theme, spacing: 6f, padding: 0f);
+			section.Add(UiLabel.Create(section.ContentTransform,
+				pocket != null ? pocket.Id : "Pocket", theme, theme.TitleFontSize)
+				.FixedHeight(26f));
+			if (pocket == null || encounter == null || encounter.File == null)
+			{
+				return;
+			}
+
+			section.Add(UiLabel.Create(section.ContentTransform, "Id (rename)", theme, 13).FixedHeight(20f));
+			UiTextField idField = UiTextField.Create(section.ContentTransform, pocket.Id, theme);
+			idField.OnEndEdit(value =>
+			{
+				string next = (value ?? string.Empty).Trim();
+				if (next == pocket.Id)
+				{
+					return;
+				}
+
+				if (!EncounterPocketRules.Rename(encounter.File, pocket.Id, next))
+				{
+					LokrLab.Lab.SetStatus("Pocket id must be a legal, unused slug.");
+					return;
+				}
+
+				AfterPocketsChanged(encounter, next);
+			});
+			section.Add(idField.FixedHeight(28f));
+			LabHoverInfo.Bind(idField.GameObject, "encounter.pocket.Rename");
+
+			DrawMusicField(section, encounter, pocket.Music, next =>
+			{
+				if (string.Equals(next, pocket.Music, StringComparison.Ordinal))
+				{
+					return;
+				}
+
+				pocket.Music = next;
+				AfterPocketsChanged(encounter, pocket.Id);
+			}, "encounter.pocket.Music");
+
+			DrawCinematicField(section, encounter, pocket.Cinematic, next =>
+			{
+				if (string.Equals(next, pocket.Cinematic, StringComparison.Ordinal))
+				{
+					return;
+				}
+
+				pocket.Cinematic = next;
+				AfterPocketsChanged(encounter, pocket.Id);
+			}, "encounter.pocket.Cinematic");
+
+			List<EncounterCombatantModel> members = EncounterTriggerRules.PocketMembers(encounter.File, new EncounterTriggerModel { PocketKey = pocket.Id });
+			section.Add(UiLabel.Create(section.ContentTransform,
+				"Members: " + members.Count + (members.Count == 0 ? " (assign combatants' Pocket field)." : "."),
+				theme, 12, TextAnchor.UpperLeft).FixedHeight(20f));
+			for (int i = 0; i < members.Count; i++)
+			{
+				section.Add(UiLabel.Create(section.ContentTransform, "  · " + LabelFor(members[i]), theme, 11)
+					.FixedHeight(16f));
+			}
+
+			section.Add(UiButton.Create(section.ContentTransform, "Remove Pocket", () =>
+			{
+				string removedId = pocket.Id;
+				EncounterPocketRules.Remove(encounter.File, removedId);
+				LabSaveUx.MarkDirty();
+				LokrLabApi.LokrLabApi.RequestRefresh();
+				LokrLab.Lab.SetStatus("Removed pocket '" + removedId + "'.");
+			}, theme, primary: false).FixedHeight(28f));
+			LabHoverInfo.Bind(section.GameObject, "encounter.pocket.Remove");
+		}
+
 		/// <summary>Triggers folder: painted regions that wake a named pocket, or that a combatant opts into individually.</summary>
 		internal static void DrawTriggers(LabNode node, ProjectSession session, Transform contentParent)
 		{
@@ -890,10 +1557,8 @@ namespace LokrLab.Encounter
 			section.Add(UiLabel.Create(section.ContentTransform,
 				"Pocket this trigger wakes (blank = none — only individual opt-ins wake)", theme, 13, TextAnchor.UpperLeft)
 				.FixedHeight(32f));
-			UiTextField pocketField = UiTextField.Create(section.ContentTransform, trigger.PocketKey ?? string.Empty, theme);
-			pocketField.OnEndEdit(value =>
+			DrawPocketField(section, encounter, trigger.PocketKey ?? string.Empty, next =>
 			{
-				string next = (value ?? string.Empty).Trim();
 				if (next == trigger.PocketKey)
 				{
 					return;
@@ -901,9 +1566,7 @@ namespace LokrLab.Encounter
 
 				trigger.PocketKey = next;
 				AfterTriggersChanged(encounter, trigger.Id);
-			});
-			section.Add(pocketField.FixedHeight(28f));
-			LabHoverInfo.Bind(pocketField.GameObject, "encounter.trigger.Pocket");
+			}, "encounter.trigger.Pocket", "(none)");
 
 			int cells = EncounterTriggerRules.HexesFor(encounter.File, trigger.Id).Count;
 			section.Add(UiLabel.Create(section.ContentTransform,
@@ -959,6 +1622,76 @@ namespace LokrLab.Encounter
 			LabHoverInfo.Bind(section.GameObject, "encounter.trigger.Remove");
 		}
 
+		/// <summary>Cinematics folder: count, explanation, Add.</summary>
+		internal static void DrawCinematics(LabNode node, ProjectSession session, Transform contentParent)
+		{
+			EncounterSession encounter = session as EncounterSession;
+			UiTheme theme = UiTheme.Default;
+			UiStack section = UiStack.Vertical(contentParent, theme, spacing: 6f, padding: 0f);
+			section.Add(UiLabel.Create(section.ContentTransform, "Cinematics", theme, theme.TitleFontSize)
+				.FixedHeight(26f));
+			int total = encounter != null && encounter.File != null && encounter.File.Cinematics != null
+				? encounter.File.Cinematics.Count
+				: 0;
+			section.Add(UiLabel.Create(section.ContentTransform,
+				total + " cinematic" + (total == 1 ? "" : "s")
+				+ ". Named, self-relative step sequences. Play one from the encounter's OnStart Cinematic field, or from a trigger's own Cinematic field.",
+				theme, 11, TextAnchor.UpperLeft).FixedHeight(56f));
+			section.Add(UiButton.Create(section.ContentTransform, "Add Cinematic",
+				() => CreateCinematic(node, encounter), theme, primary: true).FixedHeight(28f));
+			LabHoverInfo.Bind(section.GameObject, "encounter.cinematics.Add");
+		}
+
+		/// <summary>One cinematic: rename, step-tree editor, Remove.</summary>
+		internal static void DrawCinematic(LabNode node, ProjectSession session, Transform contentParent)
+		{
+			EncounterSession encounter = session as EncounterSession;
+			EncounterCinematicModel cinematic = node != null ? node.Payload as EncounterCinematicModel : null;
+			UiTheme theme = UiTheme.Default;
+			UiStack section = UiStack.Vertical(contentParent, theme, spacing: 6f, padding: 0f);
+			section.Add(UiLabel.Create(section.ContentTransform,
+				cinematic != null ? cinematic.Id : "Cinematic", theme, theme.TitleFontSize)
+				.FixedHeight(26f));
+			if (cinematic == null || encounter == null || encounter.File == null)
+			{
+				return;
+			}
+
+			section.Add(UiLabel.Create(section.ContentTransform, "Id (rename)", theme, 13).FixedHeight(20f));
+			UiTextField idField = UiTextField.Create(section.ContentTransform, cinematic.Id, theme);
+			idField.OnEndEdit(value =>
+			{
+				string next = (value ?? string.Empty).Trim();
+				if (next == cinematic.Id)
+				{
+					return;
+				}
+
+				string oldId = cinematic.Id;
+				if (!EncounterCinematicRules.Rename(encounter.File, oldId, next))
+				{
+					LokrLab.Lab.SetStatus("Cinematic id must be a legal, unused slug.");
+					return;
+				}
+
+				AfterCinematicsChanged(encounter, next);
+			});
+			section.Add(idField.FixedHeight(28f));
+			LabHoverInfo.Bind(idField.GameObject, "encounter.cinematic.Rename");
+
+			EncounterCinematicStepEditor.Draw(section, encounter, cinematic.Steps, () => AfterCinematicsChanged(encounter, cinematic.Id));
+
+			section.Add(UiButton.Create(section.ContentTransform, "Remove Cinematic", () =>
+			{
+				string removedId = cinematic.Id;
+				EncounterCinematicRules.Remove(encounter.File, removedId);
+				LabSaveUx.MarkDirty();
+				LokrLabApi.LokrLabApi.RequestRefresh();
+				LokrLab.Lab.SetStatus("Removed cinematic '" + removedId + "'.");
+			}, theme, primary: false).FixedHeight(28f));
+			LabHoverInfo.Bind(section.GameObject, "encounter.cinematic.Remove");
+		}
+
 		/// <summary>Spawn Points folder: count, explanation, Add.</summary>
 		internal static void DrawSpawnPoints(LabNode node, ProjectSession session, Transform contentParent)
 		{
@@ -1003,6 +1736,30 @@ namespace LokrLab.Encounter
 				theme, 11, TextAnchor.UpperLeft).FixedHeight(44f));
 
 			DrawPlacementFields(section, encounter, combatant, theme);
+
+			DrawLegendSpawnToggle(
+				section,
+				theme,
+				combatant.IsLegendSpawn,
+				value => combatant.IsLegendSpawn = value,
+				() => AfterCombatantsChanged(encounter, combatant.Id, restartPreview: false),
+				"encounter.spawnpoint.IsLegendSpawn");
+			DrawCinematicIdFields(
+				section,
+				theme,
+				combatant.CinematicId,
+				combatant.CinematicIds,
+				value => combatant.CinematicId = value,
+				value => combatant.CinematicIds = value,
+				() => AfterCombatantsChanged(encounter, combatant.Id, restartPreview: false),
+				"encounter.spawnpoint");
+			DrawInitiativeModifierField(
+				section,
+				theme,
+				combatant.InitiativeModifierCircumstance,
+				value => combatant.InitiativeModifierCircumstance = value,
+				() => AfterCombatantsChanged(encounter, combatant.Id, restartPreview: false),
+				"encounter.spawnpoint.InitiativeModifier");
 
 			section.Add(UiButton.Create(section.ContentTransform, "Remove Spawn Point", () =>
 			{
@@ -1129,6 +1886,17 @@ namespace LokrLab.Encounter
 			section.Add(flip.FixedHeight(28f));
 			LabHoverInfo.Bind(flip.GameObject, "encounter.prop.Flipped");
 
+			DrawCinematicIdFields(
+				section,
+				theme,
+				prop.CinematicId,
+				prop.CinematicIds,
+				value => prop.CinematicId = value,
+				value => prop.CinematicIds = value,
+				() => AfterPropsChanged(encounter, prop.Id),
+				"encounter.prop");
+			DrawPropRotationFields(section, encounter, prop, theme);
+
 			section.Add(UiButton.Create(section.ContentTransform, "Clear placement", () =>
 			{
 				EncounterPropRules.ClearPlacement(prop);
@@ -1221,6 +1989,35 @@ namespace LokrLab.Encounter
 			});
 			section.Add(flip.FixedHeight(28f));
 			LabHoverInfo.Bind(flip.GameObject, "encounter.decoration.Flipped");
+			DrawVariantAssignment(section, encounter, decoration.VariantId, value =>
+			{
+				decoration.VariantId = value;
+				AfterDecorationsChanged(encounter, decoration.Id);
+			}, "encounter.decoration.Variant");
+
+			DrawCinematicIdFields(
+				section,
+				theme,
+				decoration.CinematicId,
+				decoration.CinematicIds,
+				value => decoration.CinematicId = value,
+				value => decoration.CinematicIds = value,
+				() => AfterDecorationsChanged(encounter, decoration.Id),
+				"encounter.decoration");
+			DrawForcedStatesField(
+				section,
+				theme,
+				decoration.ForcedStates,
+				value => decoration.ForcedStates = value,
+				() => AfterDecorationsChanged(encounter, decoration.Id),
+				"encounter.decoration.ForcedStates");
+			DrawInitiativeModifierField(
+				section,
+				theme,
+				decoration.InitiativeModifierCircumstance,
+				value => decoration.InitiativeModifierCircumstance = value,
+				() => AfterDecorationsChanged(encounter, decoration.Id),
+				"encounter.decoration.InitiativeModifier");
 
 			section.Add(UiButton.Create(section.ContentTransform, "Clear placement", () =>
 			{
@@ -1323,6 +2120,102 @@ namespace LokrLab.Encounter
 			LabHoverInfo.Bind(section.GameObject, "encounter.combatants.Add");
 		}
 
+		/// <summary>Variants folder: add a named variant; catalogue still lives on this selection.</summary>
+		internal static void DrawVariants(LabNode node, ProjectSession session, Transform contentParent)
+		{
+			EncounterSession encounter = session as EncounterSession;
+			UiTheme theme = UiTheme.Default;
+			UiStack section = UiStack.Vertical(contentParent, theme, spacing: 6f, padding: 0f);
+			section.Add(UiLabel.Create(section.ContentTransform, "Variants", theme, theme.TitleFontSize)
+				.FixedHeight(26f));
+			int total = encounter != null && encounter.File != null && encounter.File.Variants != null
+				? encounter.File.Variants.Count
+				: 0;
+			section.Add(UiLabel.Create(section.ContentTransform,
+				total + " named variant" + (total == 1 ? "" : "s") + ". Ungrouped combatants always spawn. Select a variant to filter the Setup board.",
+				theme, 11, TextAnchor.UpperLeft).FixedHeight(48f));
+			section.Add(UiButton.Create(section.ContentTransform, "Add Variant",
+				() => CreateVariant(node, encounter), theme, primary: true).FixedHeight(28f));
+			LabHoverInfo.Bind(section.GameObject, "encounter.variants.Add");
+		}
+
+		/// <summary>Ungrouped folder: always-spawn combatants. Catalogue Add leaves them unassigned.</summary>
+		internal static void DrawUngrouped(LabNode node, ProjectSession session, Transform contentParent)
+		{
+			EncounterSession encounter = session as EncounterSession;
+			UiTheme theme = UiTheme.Default;
+			UiStack section = UiStack.Vertical(contentParent, theme, spacing: 6f, padding: 0f);
+			section.Add(UiLabel.Create(section.ContentTransform, "Ungrouped", theme, theme.TitleFontSize)
+				.FixedHeight(26f));
+			int total = 0;
+			if (encounter != null && encounter.File != null && encounter.File.Combatants != null)
+			{
+				for (int i = 0; i < encounter.File.Combatants.Count; i++)
+				{
+					EncounterCombatantModel combatant = encounter.File.Combatants[i];
+					if (combatant != null
+						&& !string.Equals(combatant.Source, EncounterFileModel.SourceSpawn, StringComparison.Ordinal)
+						&& string.IsNullOrEmpty(combatant.VariantId))
+					{
+						total++;
+					}
+				}
+			}
+
+			section.Add(UiLabel.Create(section.ContentTransform,
+				total + " always-spawn combatant" + (total == 1 ? "" : "s")
+				+ ". Add from the catalogue while this folder is selected. Named variants do not include these rows.",
+				theme, 11, TextAnchor.UpperLeft).FixedHeight(48f));
+			LabHoverInfo.Bind(section.GameObject, "encounter.ungrouped");
+		}
+
+		/// <summary>One named variant: name, rule list, remove.</summary>
+		/// <remarks>
+		/// Fallback if the persistent Combatants catalogue host is missing. When that host is
+		/// present it matches this kind and shows these fields above the unit catalogue.
+		/// </remarks>
+		internal static void DrawVariant(LabNode node, ProjectSession session, Transform contentParent)
+		{
+			EncounterSession encounter = session as EncounterSession;
+			EncounterVariantModel variant = node != null ? node.Payload as EncounterVariantModel : null;
+			UiTheme theme = UiTheme.Default;
+			UiStack section = UiStack.Vertical(contentParent, theme, spacing: 6f, padding: 0f);
+			section.Add(UiLabel.Create(section.ContentTransform,
+				variant != null ? (string.IsNullOrEmpty(variant.Name) ? variant.Id : variant.Name) : "Variant",
+				theme, theme.TitleFontSize).FixedHeight(26f));
+			if (variant == null || encounter == null || encounter.File == null)
+			{
+				return;
+			}
+
+			if (variant.Rules == null)
+			{
+				variant.Rules = new List<EncounterSpawnRule>();
+			}
+
+			LokrLab.LabClipboard.AddIdRow(section, variant.Id);
+			section.Add(UiLabel.Create(section.ContentTransform, "Name", theme, 13).FixedHeight(20f));
+			UiTextField nameField = UiTextField.Create(section.ContentTransform, variant.Name ?? string.Empty, theme);
+			section.Add(nameField.FixedHeight(28f));
+			LabHoverInfo.Bind(nameField.GameObject, "encounter.variant.Name");
+			nameField.OnEndEdit(value =>
+			{
+				string next = (value ?? string.Empty).Trim();
+				if (next == variant.Name)
+				{
+					return;
+				}
+
+				variant.Name = next;
+				AfterVariantsChanged(encounter, variant.Id);
+			});
+			EncounterRulesEditor.Draw(section, variant.Rules, () => AfterVariantsChanged(encounter, variant.Id));
+			section.Add(UiButton.Create(section.ContentTransform, "Remove Variant", () =>
+			{
+				RemoveVariant(encounter, variant.Id);
+			}, theme, primary: false).FixedHeight(28f));
+		}
+
 		/// <summary>One combatant: source, side, level, hex, facing, Jump, remove.</summary>
 		internal static void DrawCombatant(LabNode node, ProjectSession session, Transform contentParent)
 		{
@@ -1374,6 +2267,17 @@ namespace LokrLab.Encounter
 			});
 			section.Add(sideField.FixedHeight(28f));
 			LabHoverInfo.Bind(sideField.GameObject, "encounter.combatant.Side");
+			DrawVariantAssignment(section, encounter, combatant.VariantId, value =>
+			{
+				combatant.VariantId = value;
+				AfterCombatantsChanged(encounter, combatant.Id);
+			});
+			if (combatant.Rules == null)
+			{
+				combatant.Rules = new List<EncounterSpawnRule>();
+			}
+
+			EncounterRulesEditor.Draw(section, combatant.Rules, () => AfterCombatantsChanged(encounter, combatant.Id));
 
 			if (isCharacter)
 			{
@@ -1381,6 +2285,30 @@ namespace LokrLab.Encounter
 			}
 
 			DrawPlacementFields(section, encounter, combatant, theme);
+
+			DrawCinematicIdFields(
+				section,
+				theme,
+				combatant.CinematicId,
+				combatant.CinematicIds,
+				value => combatant.CinematicId = value,
+				value => combatant.CinematicIds = value,
+				() => AfterCombatantsChanged(encounter, combatant.Id),
+				"encounter.combatant");
+			DrawForcedStatesField(
+				section,
+				theme,
+				combatant.ForcedStates,
+				value => combatant.ForcedStates = value,
+				() => AfterCombatantsChanged(encounter, combatant.Id),
+				"encounter.combatant.ForcedStates");
+			DrawInitiativeModifierField(
+				section,
+				theme,
+				combatant.InitiativeModifierCircumstance,
+				value => combatant.InitiativeModifierCircumstance = value,
+				() => AfterCombatantsChanged(encounter, combatant.Id),
+				"encounter.combatant.InitiativeModifier");
 
 			if (string.Equals(combatant.Side, EncounterFileModel.BadSide, StringComparison.Ordinal)
 				&& encounter.File != null && encounter.File.Exploration)
@@ -1551,10 +2479,8 @@ namespace LokrLab.Encounter
 		{
 			section.Add(UiLabel.Create(section.ContentTransform,
 				"Pocket (blank = wakes alone)", theme, 13).FixedHeight(20f));
-			UiTextField pocketField = UiTextField.Create(section.ContentTransform, combatant.Pocket ?? string.Empty, theme);
-			pocketField.OnEndEdit(value =>
+			DrawPocketField(section, encounter, combatant.Pocket ?? string.Empty, next =>
 			{
-				string next = (value ?? string.Empty).Trim();
 				if (next == combatant.Pocket)
 				{
 					return;
@@ -1562,9 +2488,7 @@ namespace LokrLab.Encounter
 
 				combatant.Pocket = next;
 				LabSaveUx.MarkDirty();
-			});
-			section.Add(pocketField.FixedHeight(28f));
-			LabHoverInfo.Bind(pocketField.GameObject, "encounter.combatant.Pocket");
+			}, "encounter.combatant.Pocket", "(wakes alone)");
 
 			section.Add(UiLabel.Create(section.ContentTransform,
 				"Aggro radius (blank = file default)", theme, 13).FixedHeight(20f));
@@ -1618,6 +2542,247 @@ namespace LokrLab.Encounter
 			});
 			section.Add(triggerField.FixedHeight(28f));
 			LabHoverInfo.Bind(triggerField.GameObject, "encounter.combatant.TriggerId");
+		}
+
+		/// <summary>Cinematic id / cinematic ids text fields shared by combatants, spawn points, decorations, and props.</summary>
+		private static void DrawVariantAssignment(
+			UiStack section,
+			EncounterSession encounter,
+			string currentId,
+			Action<string> assign,
+			string hoverKey = "encounter.combatant.Variant")
+		{
+			UiTheme theme = UiTheme.Default;
+			section.Add(UiLabel.Create(section.ContentTransform, "Variant", theme, 13).FixedHeight(20f));
+			List<string> labels = new List<string>();
+			List<string> ids = new List<string>();
+			labels.Add("Ungrouped");
+			ids.Add(string.Empty);
+			int selected = 0;
+			if (encounter != null && encounter.File != null && encounter.File.Variants != null)
+			{
+				for (int i = 0; i < encounter.File.Variants.Count; i++)
+				{
+					EncounterVariantModel variant = encounter.File.Variants[i];
+					if (variant == null || string.IsNullOrEmpty(variant.Id))
+					{
+						continue;
+					}
+
+					ids.Add(variant.Id);
+					labels.Add(string.IsNullOrEmpty(variant.Name) ? variant.Id : variant.Name);
+					if (string.Equals(variant.Id, currentId, StringComparison.Ordinal))
+					{
+						selected = ids.Count - 1;
+					}
+				}
+			}
+
+			UiDropdown field = UiDropdown.Create(section.ContentTransform, labels.ToArray(), theme);
+			field.SetValueSilently(selected);
+			field.OnValueChanged(index =>
+			{
+				if (index < 0 || index >= ids.Count)
+				{
+					return;
+				}
+
+				string next = ids[index];
+				if (string.Equals(next, currentId ?? string.Empty, StringComparison.Ordinal))
+				{
+					return;
+				}
+
+				assign(next);
+			});
+			section.Add(field.FixedHeight(28f));
+			LabHoverInfo.Bind(field.GameObject, hoverKey);
+		}
+
+		private static void DrawCinematicIdFields(
+			UiStack section,
+			UiTheme theme,
+			string cinematicId,
+			string cinematicIds,
+			Action<string> setId,
+			Action<string> setIds,
+			Action afterChanged,
+			string hoverPrefix)
+		{
+			section.Add(UiLabel.Create(section.ContentTransform, "Cinematic id", theme, 13).FixedHeight(20f));
+			UiTextField idField = UiTextField.Create(section.ContentTransform, cinematicId ?? string.Empty, theme);
+			idField.OnEndEdit(value =>
+			{
+				string next = (value ?? string.Empty).Trim();
+				if (next == (cinematicId ?? string.Empty))
+				{
+					return;
+				}
+
+				setId(next);
+				afterChanged();
+			});
+			section.Add(idField.FixedHeight(28f));
+			LabHoverInfo.Bind(idField.GameObject, hoverPrefix + ".CinematicId");
+
+			section.Add(UiLabel.Create(section.ContentTransform, "Cinematic ids", theme, 13).FixedHeight(20f));
+			UiTextField idsField = UiTextField.Create(section.ContentTransform, cinematicIds ?? string.Empty, theme);
+			idsField.OnEndEdit(value =>
+			{
+				string next = (value ?? string.Empty).Trim();
+				if (next == (cinematicIds ?? string.Empty))
+				{
+					return;
+				}
+
+				setIds(next);
+				afterChanged();
+			});
+			section.Add(idsField.FixedHeight(28f));
+			LabHoverInfo.Bind(idsField.GameObject, hoverPrefix + ".CinematicIds");
+		}
+
+		/// <summary>Pipe-separated forcedStates field. Empty means none.</summary>
+		private static void DrawForcedStatesField(
+			UiStack section,
+			UiTheme theme,
+			string forcedStates,
+			Action<string> set,
+			Action afterChanged,
+			string hoverKey)
+		{
+			section.Add(UiLabel.Create(section.ContentTransform, "Forced states", theme, 13).FixedHeight(20f));
+			UiTextField field = UiTextField.Create(section.ContentTransform, forcedStates ?? string.Empty, theme);
+			field.OnEndEdit(value =>
+			{
+				string next = (value ?? string.Empty).Trim();
+				if (next == (forcedStates ?? string.Empty))
+				{
+					return;
+				}
+
+				set(next);
+				afterChanged();
+			});
+			section.Add(field.FixedHeight(28f));
+			LabHoverInfo.Bind(field.GameObject, hoverKey);
+		}
+
+		/// <summary>Optional initiativeModifierCircumstance. Empty means vanilla default 0.</summary>
+		private static void DrawInitiativeModifierField(
+			UiStack section,
+			UiTheme theme,
+			float? current,
+			Action<float?> set,
+			Action afterChanged,
+			string hoverKey)
+		{
+			section.Add(UiLabel.Create(section.ContentTransform, "Initiative modifier", theme, 13).FixedHeight(20f));
+			string text = current.HasValue
+				? current.Value.ToString("0.###", CultureInfo.InvariantCulture)
+				: string.Empty;
+			UiTextField field = UiTextField.Create(section.ContentTransform, text, theme);
+			field.OnEndEdit(value =>
+			{
+				float parsed;
+				float? next;
+				if (string.IsNullOrWhiteSpace(value))
+				{
+					next = null;
+				}
+				else if (float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out parsed))
+				{
+					next = parsed;
+				}
+				else
+				{
+					return;
+				}
+
+				if (next == current)
+				{
+					return;
+				}
+
+				set(next);
+				afterChanged();
+			});
+			section.Add(field.FixedHeight(28f));
+			LabHoverInfo.Bind(field.GameObject, hoverKey);
+		}
+
+		/// <summary>isLegendSpawn toggle for hero spawn-point rows.</summary>
+		private static void DrawLegendSpawnToggle(
+			UiStack section,
+			UiTheme theme,
+			bool current,
+			Action<bool> set,
+			Action afterChanged,
+			string hoverKey)
+		{
+			UiToggle toggle = UiToggle.Create(section.ContentTransform, "Legend spawn", current, theme);
+			toggle.OnValueChanged(value =>
+			{
+				if (value == current)
+				{
+					return;
+				}
+
+				set(value);
+				afterChanged();
+			});
+			section.Add(toggle.FixedHeight(28f));
+			LabHoverInfo.Bind(toggle.GameObject, hoverKey);
+		}
+
+		/// <summary>rotX / rotY / rotZ Euler fields for a prop.</summary>
+		private static void DrawPropRotationFields(
+			UiStack section,
+			EncounterSession encounter,
+			EncounterPropModel prop,
+			UiTheme theme)
+		{
+			section.Add(UiLabel.Create(section.ContentTransform, "Rotation (degrees)", theme, 13).FixedHeight(20f));
+			UiStack row = UiStack.Horizontal(section.ContentTransform, theme, spacing: 8f, padding: 0f);
+			AddPropRotationField(row, theme, "X", prop.RotX, value => prop.RotX = value, encounter, prop);
+			AddPropRotationField(row, theme, "Y", prop.RotY, value => prop.RotY = value, encounter, prop);
+			AddPropRotationField(row, theme, "Z", prop.RotZ, value => prop.RotZ = value, encounter, prop);
+			section.Add(row.FixedHeight(28f));
+			LabHoverInfo.Bind(row.GameObject, "encounter.prop.Rotation");
+		}
+
+		/// <summary>One Euler axis on the prop rotation row.</summary>
+		private static void AddPropRotationField(
+			UiStack row,
+			UiTheme theme,
+			string label,
+			float current,
+			Action<float> set,
+			EncounterSession encounter,
+			EncounterPropModel prop)
+		{
+			row.Add(UiLabel.Create(row.ContentTransform, label, theme, 13).FixedWidth(16f));
+			UiTextField field = UiTextField.Create(
+				row.ContentTransform,
+				current.ToString("0.###", CultureInfo.InvariantCulture),
+				theme);
+			field.OnEndEdit(value =>
+			{
+				float parsed;
+				if (!float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out parsed))
+				{
+					return;
+				}
+
+				if (parsed == current)
+				{
+					return;
+				}
+
+				set(parsed);
+				AfterPropsChanged(encounter, prop.Id);
+			});
+			row.Add(field.Grow());
 		}
 
 		private static void DrawPlacementFields(
@@ -1782,6 +2947,83 @@ namespace LokrLab.Encounter
 			return null;
 		}
 
+		private static LabNode ContributeVariants(EncounterSession encounter)
+		{
+			LabNode folder = new LabNode
+			{
+				Id = VariantsFolderId(encounter),
+				DisplayName = "Variants",
+				Kind = VariantsKind,
+				IconKey = "Enc",
+				Payload = encounter
+			};
+			LabNode ungrouped = new LabNode
+			{
+				Id = UngroupedFolderId(encounter),
+				DisplayName = "Ungrouped",
+				Kind = UngroupedKind,
+				IconKey = "Enc",
+				Payload = encounter
+			};
+			folder.Children.Add(ungrouped);
+			Dictionary<string, LabNode> byVariant = new Dictionary<string, LabNode>(StringComparer.Ordinal);
+			if (encounter.File != null && encounter.File.Variants != null)
+			{
+				for (int i = 0; i < encounter.File.Variants.Count; i++)
+				{
+					EncounterVariantModel variant = encounter.File.Variants[i];
+					if (variant == null || string.IsNullOrEmpty(variant.Id))
+					{
+						continue;
+					}
+
+					LabNode node = new LabNode
+					{
+						Id = VariantNodeId(encounter, variant.Id),
+						DisplayName = string.IsNullOrEmpty(variant.Name) ? variant.Id : variant.Name,
+						Kind = VariantKind,
+						IconKey = "Enc",
+						Payload = variant
+					};
+					folder.Children.Add(node);
+					byVariant[variant.Id] = node;
+				}
+			}
+
+			if (encounter.File != null && encounter.File.Combatants != null)
+			{
+				for (int i = 0; i < encounter.File.Combatants.Count; i++)
+				{
+					EncounterCombatantModel combatant = encounter.File.Combatants[i];
+					if (combatant == null || string.IsNullOrEmpty(combatant.Id)
+						|| string.Equals(combatant.Source, EncounterFileModel.SourceSpawn, StringComparison.Ordinal))
+					{
+						continue;
+					}
+
+					LabNode row = new LabNode
+					{
+						Id = CombatantNodeId(encounter, combatant.Id),
+						DisplayName = LabelFor(combatant),
+						Kind = CombatantKind,
+						IconKey = "Enc",
+						Payload = combatant
+					};
+					LabNode parent;
+					if (!string.IsNullOrEmpty(combatant.VariantId) && byVariant.TryGetValue(combatant.VariantId, out parent))
+					{
+						parent.Children.Add(row);
+					}
+					else
+					{
+						ungrouped.Children.Add(row);
+					}
+				}
+			}
+
+			return folder;
+		}
+
 		private static LabNode ContributeTerrains(EncounterSession encounter)
 		{
 			LabNode folder = new LabNode
@@ -1831,6 +3073,42 @@ namespace LokrLab.Encounter
 			return folder;
 		}
 
+		private static LabNode ContributePockets(EncounterSession encounter)
+		{
+			LabNode folder = new LabNode
+			{
+				Id = PocketsFolderId(encounter),
+				DisplayName = "Pockets",
+				Kind = PocketsKind,
+				IconKey = "Enc",
+				Payload = encounter
+			};
+			if (encounter.File == null || encounter.File.Pockets == null)
+			{
+				return folder;
+			}
+
+			for (int i = 0; i < encounter.File.Pockets.Count; i++)
+			{
+				EncounterPocketModel pocket = encounter.File.Pockets[i];
+				if (pocket == null || string.IsNullOrEmpty(pocket.Id))
+				{
+					continue;
+				}
+
+				folder.Children.Add(new LabNode
+				{
+					Id = PocketNodeId(encounter, pocket.Id),
+					DisplayName = pocket.Id,
+					Kind = PocketKind,
+					IconKey = "Enc",
+					Payload = pocket
+				});
+			}
+
+			return folder;
+		}
+
 		private static LabNode ContributeTriggers(EncounterSession encounter)
 		{
 			LabNode folder = new LabNode
@@ -1866,6 +3144,42 @@ namespace LokrLab.Encounter
 					Kind = TriggerKind,
 					IconKey = "Enc",
 					Payload = trigger
+				});
+			}
+
+			return folder;
+		}
+
+		private static LabNode ContributeCinematics(EncounterSession encounter)
+		{
+			LabNode folder = new LabNode
+			{
+				Id = CinematicsFolderId(encounter),
+				DisplayName = "Cinematics",
+				Kind = CinematicsKind,
+				IconKey = "Enc",
+				Payload = encounter
+			};
+			if (encounter.File == null || encounter.File.Cinematics == null)
+			{
+				return folder;
+			}
+
+			for (int i = 0; i < encounter.File.Cinematics.Count; i++)
+			{
+				EncounterCinematicModel cinematic = encounter.File.Cinematics[i];
+				if (cinematic == null || string.IsNullOrEmpty(cinematic.Id))
+				{
+					continue;
+				}
+
+				folder.Children.Add(new LabNode
+				{
+					Id = CinematicNodeId(encounter, cinematic.Id),
+					DisplayName = cinematic.Id,
+					Kind = CinematicKind,
+					IconKey = "Enc",
+					Payload = cinematic
 				});
 			}
 

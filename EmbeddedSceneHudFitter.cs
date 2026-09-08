@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Text;
 using Ironhide.Legends.Utils;
 using Ironhide.Legends.View.Hud;
+using LokrLab.Encounter;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
@@ -17,6 +18,11 @@ namespace LokrLab
 	/// <see cref="Camera.pixelRect"/>. FadeScreen is DDOL Overlay chrome: remapping it
 	/// onto the hole camera makes the next loading graphic inherit sandbox zoom.
 	/// See docs/issues/resolved/sandbox-zoom-leaks-into-loading-ui.md.
+	/// Encounter Setup skips remapping fight HUD (settings, portraits, End Turn) and
+	/// disables those canvases without deactivating the GameObjects —
+	/// docs/issues/resolved/encounter-setup-shows-fight-hud.md.
+	/// Nested World Space Settings (`OptionsButton`) is muted before the World Space skip —
+	/// docs/issues/resolved/encounter-setup-settings-button-in-viewport.md.
 	/// </remarks>
 	[DefaultExecutionOrder(32000)]
 	internal sealed class EmbeddedSceneHudFitter : MonoBehaviour
@@ -36,6 +42,8 @@ namespace LokrLab
 		private bool optionsMuted;
 		/// <summary>Settings CanvasGroup values captured just before mute, restored on dismiss.</summary>
 		private readonly List<CanvasGroupSnapshot> mutedOptions = new List<CanvasGroupSnapshot>();
+		/// <summary>Fight-HUD canvases whose <see cref="Canvas.enabled"/> was cleared while Setup is armed.</summary>
+		private readonly HashSet<Canvas> setupMutedCanvases = new HashSet<Canvas>();
 
 		private static bool fadeScreenSnapshotTaken;
 		private static RenderMode savedFadeRenderMode;
@@ -103,6 +111,11 @@ namespace LokrLab
 			Apply();
 		}
 
+		private void OnDestroy()
+		{
+			RestoreSetupHudCanvases();
+		}
+
 		private void Apply()
 		{
 			if (gameplay == null)
@@ -123,6 +136,15 @@ namespace LokrLab
 			for (int i = 0; i < canvases.Length; i++)
 			{
 				FitCanvas(canvases[i], pixel);
+			}
+
+			if (EncounterEdit.IsArmed)
+			{
+				EncounterEdit.HideFightHud();
+			}
+			else
+			{
+				RestoreSetupHudCanvases();
 			}
 
 			MuteSettingsWhileConfirmVisible();
@@ -185,9 +207,24 @@ namespace LokrLab
 
 		private void FitCanvas(Canvas canvas, Rect pixel)
 		{
-			if (canvas == null || canvas.renderMode == RenderMode.WorldSpace
+			if (canvas == null
 				|| EmbeddedSceneHost.IsLabCanvas(canvas, labScene)
 				|| IsFadeScreenCanvas(canvas))
+			{
+				return;
+			}
+
+			if (EncounterEdit.IsArmed && IsSetupHiddenHud(canvas))
+			{
+				if (ShouldMuteSetupCanvas(canvas))
+				{
+					MuteSetupHudCanvas(canvas);
+				}
+
+				return;
+			}
+
+			if (canvas.renderMode == RenderMode.WorldSpace)
 			{
 				return;
 			}
@@ -507,6 +544,94 @@ namespace LokrLab
 
 			Canvas canvas = fade.GetComponent<Canvas>();
 			return canvas != null ? canvas : fade.GetComponentInChildren<Canvas>(true);
+		}
+
+		/// <summary>True when this canvas is fight HUD that Setup must not remap into the hole.</summary>
+		private static bool IsSetupHiddenHud(Canvas canvas)
+		{
+			return HasInHierarchy<Icon>(canvas)
+				|| HasInHierarchy<EndTurn>(canvas)
+				|| HasInHierarchy<UIOptions>(canvas)
+				|| HasInHierarchy<UISimpleModalDialog>(canvas)
+				|| HasInHierarchy<InitiativeBar>(canvas)
+				|| HasInHierarchy<SkillsBar>(canvas)
+				|| HasInHierarchy<PowerBarsVisibility>(canvas)
+				|| IsOptionsButtonCanvas(canvas);
+		}
+
+		/// <summary>True when Setup should disable this canvas without deactivating the GameObject.</summary>
+		/// <remarks>
+		/// PowerBars / <c>CanvasHUDBars</c> stays enabled so cinematic <c>bars</c> tweens can run.
+		/// <see cref="EncounterEdit.HideFightHud"/> already makes that bar invisible.
+		/// Nested World Space <c>OptionsButton</c> canvases are muted here; the World Space skip
+		/// in <see cref="FitCanvas"/> runs after this check.
+		/// </remarks>
+		private static bool ShouldMuteSetupCanvas(Canvas canvas)
+		{
+			return HasInHierarchy<Icon>(canvas)
+				|| HasInHierarchy<EndTurn>(canvas)
+				|| HasInHierarchy<UIOptions>(canvas)
+				|| HasInHierarchy<InitiativeBar>(canvas)
+				|| HasInHierarchy<SkillsBar>(canvas)
+				|| IsOptionsButtonCanvas(canvas);
+		}
+
+		/// <summary>True when <paramref name="canvas"/> is on, under, or above a HUD component of type <typeparamref name="T"/>.</summary>
+		private static bool HasInHierarchy<T>(Canvas canvas) where T : Component
+		{
+			if (canvas == null)
+			{
+				return false;
+			}
+
+			return canvas.GetComponentInChildren<T>(true) != null
+				|| canvas.GetComponentInParent<T>() != null;
+		}
+
+		/// <summary>True when this canvas is the fight Settings gear (<c>OptionsButton</c> under Initiative).</summary>
+		private static bool IsOptionsButtonCanvas(Canvas canvas)
+		{
+			Transform transform = canvas != null ? canvas.transform : null;
+			while (transform != null)
+			{
+				if (transform.name == "OptionsButton")
+				{
+					return true;
+				}
+
+				transform = transform.parent;
+			}
+
+			return false;
+		}
+
+		/// <summary>Stops a Setup fight-HUD canvas drawing without <c>SetActive(false)</c>.</summary>
+		private void MuteSetupHudCanvas(Canvas canvas)
+		{
+			if (canvas.enabled)
+			{
+				canvas.enabled = false;
+				setupMutedCanvases.Add(canvas);
+			}
+		}
+
+		/// <summary>Re-enables canvases muted while Setup was armed, so Sandbox can show fight HUD.</summary>
+		private void RestoreSetupHudCanvases()
+		{
+			if (setupMutedCanvases.Count == 0)
+			{
+				return;
+			}
+
+			foreach (Canvas canvas in setupMutedCanvases)
+			{
+				if (canvas != null)
+				{
+					canvas.enabled = true;
+				}
+			}
+
+			setupMutedCanvases.Clear();
 		}
 
 		private static bool IsFadeScreenCanvas(Canvas canvas)

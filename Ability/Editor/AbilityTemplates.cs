@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using LokrLab;
 
 namespace LokrAbilityLab.Editor
 {
@@ -66,14 +67,13 @@ namespace LokrAbilityLab.Editor
 			return true;
 		}
 
-		/// <summary>Writes SKILL_* English lines. Display name defaults to the folder id.</summary>
+		/// <summary>Writes SKILL_* English lines into <c>localizations/en_US.txt</c>. Display name defaults to the folder id.</summary>
 		internal static void WriteEnglishLoc(string libraryFolder, string id, string displayName = null)
 		{
 			string destFolder = AbilityLabPaths.AbilityFolder(libraryFolder, id);
 			string shown = string.IsNullOrEmpty(displayName) ? id : displayName;
-			File.WriteAllText(Path.Combine(destFolder, "localization_en_US.txt"),
-				"\"SKILL_" + id + "_NAME\" = \"" + shown + "\"\n" +
-				"\"SKILL_" + id + "_DESCRIPTION\" = \"A new ability.\"\n");
+			LabLocFiles.Upsert(destFolder, LabLocFiles.English, LabCatalogRules.SkillNameLocKey(id), shown);
+			LabLocFiles.Upsert(destFolder, LabLocFiles.English, LabCatalogRules.SkillDescriptionLocKey(id), "A new ability.");
 		}
 
 		private static AbilityFileModel MeleeModel(string id)

@@ -657,9 +657,9 @@ namespace LokrLab.Editor.General
 				return "en_US";
 			}
 
-			for (int i = 0; i < LocaleCodes.AllNonEnglish.Count; i++)
+			for (int i = 0; i < LabLocFiles.NonEnglishSuffixes.Count; i++)
 			{
-				string suffix = LocaleCodes.AllNonEnglish[i];
+				string suffix = LabLocFiles.NonEnglishSuffixes[i];
 				if (stem.EndsWith("_" + suffix, StringComparison.OrdinalIgnoreCase))
 				{
 					return suffix;

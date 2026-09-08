@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using LokrLab;
 using LokrLab.Shell;
 using SimpleUI;
 using UnityEngine;
@@ -87,6 +88,22 @@ namespace LokrAbilityLab.Editor
 				UiTextField idField = UiTextField.Create(card.ContentTransform, mod.Id);
 				idField.OnEndEdit(value => Edit(() => mod.Id = value));
 				card.Add(AbilityEditorForm.LabeledRow(card.ContentTransform, "Id:", idField, hoverKey: "modifier.Id"));
+
+				UiTextField modTitle = UiTextField.Create(card.ContentTransform,
+					AbilityLocalization.GetKey(model, LabLocFiles.English, LabCatalogRules.ModifierTitleLocKey(mod.Id)));
+				modTitle.WithVariants(LabLocFiles.AllSuffixes, LabLocFiles.CurrentDefault,
+					suffix => AbilityLocalization.GetKey(model, suffix, LabCatalogRules.ModifierTitleLocKey(mod.Id)),
+					(suffix, text) => CommitModifierField(model, mod, suffix, LabCatalogRules.ModifierTitleLocKey, text));
+				modTitle.OnEndEdit(value => CommitModifierField(model, mod, modTitle.CurrentVariant, LabCatalogRules.ModifierTitleLocKey, value));
+				card.Add(AbilityEditorForm.LabeledRow(card.ContentTransform, "Buff Title (combat tooltip):", modTitle, hoverKey: "modifier.Title"));
+
+				UiTextField modDescription = UiTextField.Create(card.ContentTransform,
+					AbilityLocalization.GetKey(model, LabLocFiles.English, LabCatalogRules.ModifierDescriptionLocKey(mod.Id)), multiline: true);
+				modDescription.WithVariants(LabLocFiles.AllSuffixes, LabLocFiles.CurrentDefault,
+					suffix => AbilityLocalization.GetKey(model, suffix, LabCatalogRules.ModifierDescriptionLocKey(mod.Id)),
+					(suffix, text) => CommitModifierField(model, mod, suffix, LabCatalogRules.ModifierDescriptionLocKey, text));
+				modDescription.OnEndEdit(value => CommitModifierField(model, mod, modDescription.CurrentVariant, LabCatalogRules.ModifierDescriptionLocKey, value));
+				card.Add(AbilityEditorForm.LabeledMultiline(card.ContentTransform, "Buff Description (combat tooltip):", modDescription, 48f, hoverKey: "modifier.Description"));
 
 				UiToggle passive = UiToggle.Create(card.ContentTransform, "Passive", mod.Passive);
 				passive.OnValueChanged(value => Edit(() => mod.Passive = value));
@@ -526,6 +543,18 @@ namespace LokrAbilityLab.Editor
 		private static void Edit(Action assign)
 		{
 			assign();
+			LabSaveUx.MarkDirty();
+		}
+
+		/// <summary>Writes one COMBAT_MODIFIER_&lt;id&gt;_* key for a locale, keyed off the modifier's own current Id, and marks the library session dirty. A no-op while the modifier has no Id yet -- there is nothing to key the loc line off of.</summary>
+		private static void CommitModifierField(AbilityFileModel model, ModifierDef mod, string suffix, Func<string, string> keyFn, string text)
+		{
+			if (string.IsNullOrEmpty(mod.Id))
+			{
+				return;
+			}
+
+			AbilityLocalization.SetKey(model, suffix, keyFn(mod.Id), text);
 			LabSaveUx.MarkDirty();
 		}
 	}

@@ -55,12 +55,22 @@ namespace LokrLab
 		}
 
 		/// <summary>Builds the Sandbox toolbar and hole. Optional Load Encounter sits after Stop.</summary>
+		/// <remarks>
+		/// <paramref name="extraToolbar"/> is Encounter-only (variant picker). Character and Ability
+		/// leave it null so the shared chrome stays Level / Start / Stop. Adventure Play passes
+		/// custom Start / Stop labels and hides Level.
+		/// </remarks>
 		internal static LabSandboxChrome Build(
 			Transform parent,
 			Action onStart,
 			Action onStop,
 			bool showLevel,
-			Action onLoadEncounter)
+			Action onLoadEncounter,
+			Action<UiStack> extraToolbar = null,
+			string startLabel = "Start sandbox",
+			string stopLabel = "Stop sandbox",
+			string startHoverKey = "sandbox.Start",
+			string stopHoverKey = "sandbox.Stop")
 		{
 			LabSandboxChrome chrome = new LabSandboxChrome();
 			chrome.Host = UiStack.Vertical(parent, UiTheme.Default, spacing: 6f, padding: 8f);
@@ -79,12 +89,25 @@ namespace LokrLab
 				LabHoverInfo.Bind(chrome.LevelDropdown.GameObject, "sandbox.Level");
 			}
 
-			UiButton start = UiButton.Create(toolbar.ContentTransform, "Start sandbox", () => onStart(), primary: true);
+			if (extraToolbar != null)
+			{
+				extraToolbar(toolbar);
+			}
+
+			UiButton start = UiButton.Create(
+				toolbar.ContentTransform,
+				string.IsNullOrEmpty(startLabel) ? "Start sandbox" : startLabel,
+				() => onStart(),
+				primary: true);
 			toolbar.Add(start.FixedWidth(130f));
-			LabHoverInfo.Bind(start.GameObject, "sandbox.Start");
-			UiButton stop = UiButton.Create(toolbar.ContentTransform, "Stop sandbox", () => onStop(), primary: false);
+			LabHoverInfo.Bind(start.GameObject, string.IsNullOrEmpty(startHoverKey) ? "sandbox.Start" : startHoverKey);
+			UiButton stop = UiButton.Create(
+				toolbar.ContentTransform,
+				string.IsNullOrEmpty(stopLabel) ? "Stop sandbox" : stopLabel,
+				() => onStop(),
+				primary: false);
 			toolbar.Add(stop.FixedWidth(130f));
-			LabHoverInfo.Bind(stop.GameObject, "sandbox.Stop");
+			LabHoverInfo.Bind(stop.GameObject, string.IsNullOrEmpty(stopHoverKey) ? "sandbox.Stop" : stopHoverKey);
 			if (onLoadEncounter != null)
 			{
 				UiButton load = UiButton.Create(toolbar.ContentTransform, "Load Encounter", () => onLoadEncounter(), primary: false);
