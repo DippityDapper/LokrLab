@@ -566,7 +566,7 @@ namespace LokrLab
 
 		private static void RegisterShellMenus()
 		{
-			LokrLabApi.LokrLabApi.RegisterMenu("File", priority: 0);
+			LokrLabApi.LokrLabApi.RegisterMenu("File", priority: 0, displayName: LabUiStrings.T("LAB_MENU_FILE", "File"));
 			LokrLabApi.LokrLabApi.RegisterMenuItem("File", "Back to Previous Project", ReturnFromJump, priority: 0,
 				isVisible: () => LokrLabApi.LokrLabApi.CanReturnToPreviousProject != null
 					&& LokrLabApi.LokrLabApi.CanReturnToPreviousProject());
@@ -580,12 +580,15 @@ namespace LokrLab
 			LokrLabApi.LokrLabApi.RegisterMenuItem("File", "Import Legacy Pack...", ProjectBrowser.PromptLegacyImport, priority: 10);
 			LokrLabApi.LokrLabApi.RegisterMenuItem("File", "Close Lab", LabSaveUx.RequestCloseLab, priority: 100);
 
-			LokrLabApi.LokrLabApi.RegisterMenu("View", priority: 20);
+			LokrLabApi.LokrLabApi.RegisterMenu("View", priority: 20, displayName: LabUiStrings.T("LAB_MENU_VIEW", "View"));
 			LokrLabApi.LokrLabApi.RegisterMenuItem("View", "File Tree", () => LabShell.FocusPanel("file-tree"), priority: 25,
 				isVisible: () => LokrLabApi.LokrLabApi.CurrentSession != null);
 
-			LokrLabApi.LokrLabApi.RegisterMenu("Help", priority: 30);
-			LokrLabApi.LokrLabApi.RegisterMenuItem("Help", "About LoKR Lab", LabMenuBar.ShowAbout, priority: 0);
+			LokrLabApi.LokrLabApi.RegisterMenu("Settings", priority: 25, displayName: LabUiStrings.T("LAB_MENU_SETTINGS", "Settings"));
+			LokrLabApi.LokrLabApi.RegisterMenuItem("Settings", LabUiStrings.T("LAB_MENUITEM_SETTINGS", "Lab Settings..."), LabSettingsPanel.Show, priority: 0);
+
+			LokrLabApi.LokrLabApi.RegisterMenu("Help", priority: 30, displayName: LabUiStrings.T("LAB_MENU_HELP", "Help"));
+			LokrLabApi.LokrLabApi.RegisterMenuItem("Help", LabUiStrings.T("LAB_MENUITEM_ABOUT", "About LoKR Lab"), LabMenuBar.ShowAbout, priority: 0);
 		}
 
 		private static void BindHost()

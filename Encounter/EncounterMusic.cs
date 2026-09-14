@@ -29,6 +29,9 @@ namespace LokrLab.Encounter
 		private static bool applying;
 		private static HashSet<string> fired;
 
+		private static string atlasFolder;
+		private static string atlasCue;
+
 		/// <summary>Starts default music for this embed.</summary>
 		internal static void Arm(EncounterFileModel armedFile, string projectFolder)
 		{
@@ -58,15 +61,28 @@ namespace LokrLab.Encounter
 		/// Fight load always <c>StartPlaylist("Music")</c>. Without this the authored cue is
 		/// overwritten. Atlas load also starts a playlist; if watches were not cleared (forfeit
 		/// never hits <c>CheckFightEnd</c>) this would steal atlas music. On the atlas scene,
-		/// stop leftover Lab WAV and drop watches without <c>StopPlaylist</c> — vanilla just
-		/// started the atlas cue in this same call.
+		/// re-assert whatever atlas cue <see cref="ArmAtlas"/> armed (atlas-creator.md Phase 5) --
+		/// empty/no cue instead stops any leftover Lab WAV and lets vanilla's own atlas playlist
+		/// play, same as before this method knew about atlas music at all.
 		/// </remarks>
 		internal static void OnVanillaPlaylistStarted()
 		{
 			if (IsAtlasScene())
 			{
-				StopLab();
-				ClearWatches();
+				file = null;
+				fired = null;
+				if (EncounterMusicRules.HasCue(atlasCue))
+				{
+					folder = atlasFolder;
+					Play(atlasCue);
+				}
+				else
+				{
+					StopLab();
+					folder = null;
+					currentCue = null;
+				}
+
 				return;
 			}
 
@@ -76,6 +92,29 @@ namespace LokrLab.Encounter
 			}
 
 			Play(currentCue);
+		}
+
+		/// <summary>
+		/// Arms this atlas's own music cue (WAV, vanilla track, stop token, or empty), played
+		/// immediately and re-asserted by <see cref="OnVanillaPlaylistStarted"/> whenever vanilla
+		/// (re)starts its own atlas playlist. Call whenever the active atlas changes (scene load or
+		/// a switch-arrow cycle) with the new atlas's own cue -- empty/null releases control back to
+		/// vanilla's own atlas playlist. Independent of <see cref="Arm"/>/<see cref="Reset"/>'s fight
+		/// state, atlas-creator.md Phase 5.
+		/// </summary>
+		internal static void ArmAtlas(string projectFolder, string cue)
+		{
+			atlasFolder = projectFolder ?? string.Empty;
+			atlasCue = EncounterMusicRules.HasCue(cue) ? cue : null;
+			if (atlasCue != null)
+			{
+				folder = atlasFolder;
+				Play(atlasCue);
+			}
+			else
+			{
+				StopLab();
+			}
 		}
 
 		/// <summary>Stops Lab and vanilla playlist music started by this fight, clears trigger watches, and drops the authored-floor sprite flag.</summary>

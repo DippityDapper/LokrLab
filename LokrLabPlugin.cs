@@ -38,7 +38,7 @@ namespace LokrLab
 		/// <summary>This plugin's display name, shown in BepInEx logs/UI.</summary>
 		public const string Name = "LoKR Lab";
 		/// <summary>This plugin's version, reported to BepInEx.</summary>
-		public const string Version = "0.12.274";
+		public const string Version = "0.12.276";
 
 		/// <summary>This plugin's shared logger.</summary>
 		internal static ManualLogSource Log;
@@ -67,6 +67,9 @@ namespace LokrLab
 				"AutoReloadOnLabClose",
 				true,
 				"When true, closing LokrLab persists the current character and calls CharacterAPI.ReloadLabContent(). Skipped during active combat.");
+
+			LabSettings.Bind(Config);
+			UiTheme.GlobalFontScaleChanged += (oldScale, newScale) => LabFontScaleApplier.RescaleTree(CharacterLabScene.Canvas, oldScale, newScale);
 
 			harmony = new Harmony(Guid);
 			harmony.PatchAll();

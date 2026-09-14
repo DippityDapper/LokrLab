@@ -3,6 +3,7 @@ using System.IO;
 using DG.Tweening;
 using Ironhide.Legends.Model.Metagame;
 using Ironhide.Legends.View.Map.Screens;
+using LokrLab.Encounter;
 using LokrModAPI;
 using LokrModAPI.Diagnostics;
 using UnityEngine;
@@ -101,6 +102,7 @@ namespace LokrLab.Adventure
 			ownerRoot.name = OwnerRootPrefix + (isVanilla ? "none" : atlasId);
 			SetVanillaScreenSpaceTableChrome(isVanilla);
 			ApplyCameraBounds(atlasId, isVanilla);
+			ApplyAtlasMusic(atlasId, isVanilla);
 
 			List<AtlasCampaignRegistry.ResolvedNode> nodes = AtlasCampaignRegistry.ResolveNodes(atlasId, out List<string> warnings);
 			foreach (string warning in warnings)
@@ -274,6 +276,26 @@ namespace LokrLab.Adventure
 				}
 
 				Object.Destroy(polaroid.gameObject);
+			}
+		}
+
+		/// <summary>
+		/// Arms the newly-active atlas's own music cue (atlas-creator.md Phase 5), or releases
+		/// control back to vanilla's own atlas playlist for the vanilla atlas or an Owner atlas with
+		/// no authored cue. Only an Owner atlas can carry a cue -- an Extension has no identity of
+		/// its own to look one up on.
+		/// </summary>
+		private static void ApplyAtlasMusic(string atlasId, bool isVanilla)
+		{
+			if (!isVanilla
+				&& AtlasCampaignRegistry.TryFind(atlasId, out AtlasCampaignRegistry.Entry entry)
+				&& entry.File != null && entry.File.Mode == AtlasMode.Owner)
+			{
+				EncounterMusic.ArmAtlas(entry.Folder, entry.File.Music);
+			}
+			else
+			{
+				EncounterMusic.ArmAtlas(null, null);
 			}
 		}
 

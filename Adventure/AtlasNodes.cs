@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
+using LokrLab.Encounter;
 using LokrLab.Shell;
 using LokrLabApi;
 using SimpleUI;
@@ -140,6 +142,7 @@ namespace LokrLab.Adventure
 			else
 			{
 				DrawBackgroundField(section, atlas, file, theme);
+				DrawMusicField(section, atlas, file, theme);
 				DrawBoundsFields(section, file, theme);
 				DrawIntField(section, "Display order (switch-arrow cycle)", file.DisplayOrder, theme, "atlas.DisplayOrder", value =>
 				{
@@ -198,6 +201,97 @@ namespace LokrLab.Adventure
 				row.Add(clear.FixedWidth(80f));
 				LabHoverInfo.Bind(clear.GameObject, "atlas.background.Clear");
 			}
+		}
+
+		/// <summary>
+		/// Owner-only music cue picker: default, stop, vanilla tracks, project WAVs, or Browse to copy
+		/// a WAV into <c>music/</c> -- same convention as Encounter's own music field
+		/// (<c>EncounterNodes.DrawMusicField</c>), atlas-creator.md Phase 5. Not shared with that
+		/// method directly since it is written against <c>EncounterSession</c>, not
+		/// <see cref="AtlasSession"/>; both are thin UI wrappers around the same
+		/// <see cref="EncounterMusicRules"/>/<see cref="EncounterMusicCatalog"/>/<see cref="EncounterMusic"/>
+		/// primitives.
+		/// </summary>
+		private static void DrawMusicField(UiStack section, AtlasSession atlas, AtlasFileModel file, UiTheme theme)
+		{
+			section.Add(UiLabel.Create(section.ContentTransform, "Music", theme, 13).FixedHeight(20f));
+			string folder = atlas != null ? atlas.FolderPath : string.Empty;
+			string current = file.Music ?? string.Empty;
+
+			List<string> ids = new List<string> { string.Empty, EncounterMusicRules.StopId };
+			IReadOnlyList<string> vanilla = EncounterMusicCatalog.ListVanilla();
+			for (int i = 0; i < vanilla.Count; i++)
+			{
+				ids.Add(vanilla[i]);
+			}
+
+			List<string> wavs = EncounterMusicRules.ListRelativeWavs(folder);
+			ids.AddRange(wavs);
+			if (EncounterMusicRules.HasCue(current) && !EncounterMusicRules.IsStop(current) && ids.IndexOf(current) < 0)
+			{
+				ids.Add(current);
+			}
+
+			string[] labels = new string[ids.Count];
+			for (int i = 0; i < ids.Count; i++)
+			{
+				labels[i] = EncounterMusicRules.Label(ids[i]);
+			}
+
+			int selected = ids.IndexOf(current);
+			UiDropdown field = UiDropdown.Create(section.ContentTransform, labels, theme);
+			field.SetValueSilently(selected < 0 ? 0 : selected);
+			field.OnValueChanged(index =>
+			{
+				string next = index < 0 || index >= ids.Count ? string.Empty : ids[index];
+				if (string.Equals(next, file.Music, StringComparison.Ordinal))
+				{
+					return;
+				}
+
+				file.Music = next;
+				LabSaveUx.MarkDirty();
+				EncounterMusic.Preview(folder, next);
+			});
+			section.Add(field.FixedHeight(28f));
+			LabHoverInfo.Bind(field.GameObject, "atlas.Music");
+
+			section.Add(UiButton.Create(section.ContentTransform, "Browse WAV…", () => PickAtlasMusicWav(atlas, file), theme, primary: false)
+				.FixedHeight(28f));
+			LabHoverInfo.Bind(section.GameObject, "atlas.Music");
+		}
+
+		/// <summary>Copies a picked WAV into the atlas's own <c>music/</c> folder and assigns the relative path.</summary>
+		private static void PickAtlasMusicWav(AtlasSession atlas, AtlasFileModel file)
+		{
+			if (atlas == null || string.IsNullOrEmpty(atlas.FolderPath) || LokrLab.Lab.Canvas == null)
+			{
+				LokrLab.Lab.SetStatus("Open an atlas before browsing for music.");
+				return;
+			}
+
+			string musicDir = Path.Combine(atlas.FolderPath, EncounterMusicRules.FolderName);
+			Directory.CreateDirectory(musicDir);
+			UiFileBrowser.PickFile(LokrLab.Lab.Canvas, "Select a WAV", musicDir, new[] { ".wav" }, path =>
+			{
+				string relative = EncounterMusicRules.TryImport(atlas.FolderPath, path);
+				if (string.IsNullOrEmpty(relative))
+				{
+					LokrLab.Lab.SetStatus("Music must be a WAV file.");
+					return;
+				}
+
+				file.Music = relative;
+				LabSaveUx.MarkDirty();
+				EncounterMusic.Preview(atlas.FolderPath, relative);
+				LokrLabApi.LokrLabApi.RequestRefresh();
+				LokrLab.Lab.SetStatus("Music: " + EncounterMusicRules.Label(relative) + ".");
+			}, new[]
+			{
+				new UiFileBrowserPlace("This atlas", atlas.FolderPath),
+				new UiFileBrowserPlace("Music", musicDir),
+				new UiFileBrowserPlace("LokrLab", EncounterLabPaths.SuiteRoot)
+			});
 		}
 
 		private static void DrawBoundsFields(UiStack section, AtlasFileModel file, UiTheme theme)

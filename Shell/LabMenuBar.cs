@@ -17,6 +17,7 @@ namespace LokrLab.Shell
 		{
 			instances.Clear();
 			aboutModal = null;
+			LabSettingsPanel.ResetSession();
 		}
 
 		/// <summary>Builds another menu bar into parent and returns the toolbar widget.</summary>
@@ -30,7 +31,7 @@ namespace LokrLab.Shell
 			foreach (MenuRegistration menu in LokrLabApi.LokrLabApi.Menus)
 			{
 				string menuName = menu.Name;
-				instance.Bar.AddButton("menu-" + menuName, menuName, () => OpenMenu(instance, menuName)).FixedWidth(90f);
+				instance.Bar.AddButton("menu-" + menuName, menu.DisplayName, () => OpenMenu(instance, menuName)).FixedWidth(90f);
 			}
 
 			instance.Bar.AddSpacer();
@@ -147,14 +148,14 @@ namespace LokrLab.Shell
 					return;
 				}
 
-				aboutModal = UiModal.Create(canvas, UiTheme.Default, "About LoKR Lab", 520f, 220f);
+				aboutModal = UiModal.Create(canvas, UiTheme.Default, LabUiStrings.T("LAB_ABOUT_TITLE", "About LoKR Lab"), 520f, 220f);
 				UiStack content = UiStack.Vertical(aboutModal.ContentParent, UiTheme.Default, spacing: 8f, padding: 12f);
 				aboutModal.Add(content);
 				content.Add(UiLabel.Create(content.ContentTransform,
-					"In-game editor shell. Character Lab and Ability Lab register as project types. "
-					+ "See each plugin's docs/ for authoring details.",
+					LabUiStrings.T("LAB_ABOUT_BODY", "In-game editor shell. Character Lab and Ability Lab register as project types. "
+						+ "See each plugin's docs/ for authoring details."),
 					UiTheme.Default, 14, TextAnchor.UpperLeft).Grow());
-				content.Add(UiButton.Create(content.ContentTransform, "Close", aboutModal.Hide, primary: true).FixedHeight(36f));
+				content.Add(UiButton.Create(content.ContentTransform, LabUiStrings.T("LAB_SETTINGS_CLOSE", "Close"), aboutModal.Hide, primary: true).FixedHeight(36f));
 			}
 
 			aboutModal.Show();

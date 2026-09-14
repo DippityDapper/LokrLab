@@ -110,6 +110,16 @@ namespace LokrLab.Adventure
 		/// <summary>Owner only: project-relative PNG name for this atlas's own backdrop.</summary>
 		internal string Background = string.Empty;
 
+		/// <summary>
+		/// Owner only: this atlas's own music cue -- a project-relative WAV path (<c>music/*.wav</c>),
+		/// a vanilla MasterAudio track token, <see cref="LokrLab.Encounter.EncounterMusicRules.StopId"/>,
+		/// or empty. Empty leaves whatever vanilla's own atlas playlist would otherwise play alone.
+		/// Same cue-value shape as <see cref="LokrLab.Encounter.EncounterFileModel.Music"/> (atlas-creator.md
+		/// Phase 5) -- applied by <see cref="AtlasRuntimePopulator.Populate"/> through
+		/// <see cref="LokrLab.Encounter.EncounterMusic.ArmAtlas"/> whenever this atlas becomes active.
+		/// </summary>
+		internal string Music = string.Empty;
+
 		/// <summary>Owner only: camera-bounds min X.</summary>
 		internal float MinX;
 
@@ -149,6 +159,7 @@ namespace LokrLab.Adventure
 				Mode = AtlasMode.Owner,
 				TargetAtlasId = VanillaAtlasId,
 				Background = string.Empty,
+				Music = string.Empty,
 				MinX = -10f,
 				MinY = -6f,
 				MaxX = 10f,
@@ -209,6 +220,7 @@ namespace LokrLab.Adventure
 					: AtlasMode.Owner;
 				model.TargetAtlasId = NonEmptyOr(ParseString(json, TargetAtlasIdPattern, VanillaAtlasId), VanillaAtlasId);
 				model.Background = ParseString(json, BackgroundPattern, string.Empty);
+				model.Music = ParseString(json, MusicPattern, string.Empty);
 				model.DisplayOrder = ParseInt(json, DisplayOrderPattern, 0);
 				ParseBounds(json, model);
 
@@ -236,6 +248,7 @@ namespace LokrLab.Adventure
 			json.Append("  \"mode\": \"").Append(Mode == AtlasMode.Extension ? "extension" : "owner").Append("\",\n");
 			json.Append("  \"targetAtlasId\": \"").Append(TextEscaping.JsonEscape(NonEmptyOr(TargetAtlasId, VanillaAtlasId))).Append("\",\n");
 			json.Append("  \"background\": \"").Append(TextEscaping.JsonEscape(Background ?? string.Empty)).Append("\",\n");
+			json.Append("  \"music\": \"").Append(TextEscaping.JsonEscape(Music ?? string.Empty)).Append("\",\n");
 			json.Append("  \"displayOrder\": ").Append(DisplayOrder).Append(",\n");
 			json.Append("  \"bounds\": { \"minX\": ").Append(WriteFloat(MinX))
 				.Append(", \"minY\": ").Append(WriteFloat(MinY))
@@ -272,6 +285,7 @@ namespace LokrLab.Adventure
 		private static readonly Regex ModePattern = new Regex("\"mode\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"");
 		private static readonly Regex TargetAtlasIdPattern = new Regex("\"targetAtlasId\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"");
 		private static readonly Regex BackgroundPattern = new Regex("\"background\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"");
+		private static readonly Regex MusicPattern = new Regex("\"music\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"");
 		private static readonly Regex DisplayOrderPattern = new Regex("\"displayOrder\"\\s*:\\s*(-?\\d+)");
 		private static readonly Regex BoundsObjectPattern = new Regex("\"bounds\"\\s*:\\s*\\{");
 		private static readonly Regex NodesArrayPattern = new Regex("\"nodes\"\\s*:\\s*\\[");
